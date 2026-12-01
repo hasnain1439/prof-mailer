@@ -333,3 +333,7 @@ Filename is sanitised (basename, no control chars, max 120 chars).
 - **Replies**: a reply is any message in the thread after the first send from someone other than the user (not a bounce), or a new email from the contact's address after the first send.
 - **Google sign-in**: `GET /auth/google/status` → `{enabled}`; `GET /auth/google/start` → Google; callback `GET /auth/google/callback` signs in (or creates) the account with the Google-verified email. Needs `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`; redirect URI `{PUBLIC_URL}/api/auth/google/callback`.
 - **Open tracking**: `trackOpens` on templates / `POST /emails` (HTML only) adds a pixel `GET /t/o/:token.gif` (public); emails expose `openedAt`, `openCount`. Approximate.
+
+## v9: bounce detection and domain check
+- **Contact status `BOUNCED`**: the hourly reply check reads bounce reports (from mailer-daemon / postmaster, last 30 days) in the user's Gmail. A contact still at `SENT` whose address is reported as permanently failed (`X-Failed-Recipients`, or a delivery-status block with `Action: failed`) becomes `BOUNCED`: its scheduled emails are `CANCELLED` ("Address bounced"), its sent emails get `error` "Bounced: …", and the user gets one notice email per run. `BOUNCED` stops sending like `REPLIED`; re-importing the same address is an error. Users can set the status back by hand.
+- **Domain check**: import preview/commit and `POST`/`PATCH /professors` reject an address whose domain doesn't exist, publishes a null MX, or has no MX/A/AAAA records. DNS timeouts never block.

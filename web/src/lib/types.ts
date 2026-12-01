@@ -1,10 +1,10 @@
 // Mirrors docs/API_CONTRACT.md exactly. All timestamps are ISO-8601 UTC strings.
 
-export type ProfessorStatus = "NOT_SENT" | "SENT" | "REPLIED" | "INTERESTED" | "INTERVIEW" | "DECLINED";
+export type ProfessorStatus = "NOT_SENT" | "SENT" | "REPLIED" | "INTERESTED" | "INTERVIEW" | "DECLINED" | "BOUNCED";
 export type ContactKind = "PROFESSOR" | "COMPANY";
 export type EmailStatus = "SCHEDULED" | "SENDING" | "SENT" | "FAILED" | "CANCELLED";
 
-export const PROFESSOR_STATUSES: ProfessorStatus[] = ["NOT_SENT", "SENT", "REPLIED", "INTERESTED", "INTERVIEW", "DECLINED"];
+export const PROFESSOR_STATUSES: ProfessorStatus[] = ["NOT_SENT", "SENT", "REPLIED", "INTERESTED", "INTERVIEW", "DECLINED", "BOUNCED"];
 export const CONTACT_KINDS: ContactKind[] = ["PROFESSOR", "COMPANY"];
 export const EMAIL_STATUSES: EmailStatus[] = ["SCHEDULED", "SENDING", "SENT", "FAILED", "CANCELLED"];
 

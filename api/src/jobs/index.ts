@@ -24,9 +24,9 @@ function logSendDue(r: SendDueResult) {
 }
 
 function logCheckReplies(r: CheckRepliesResult | null) {
-  if (r && (r.repliesFound > 0 || r.followUpsCreated > 0 || r.followUpsCancelled > 0)) {
+  if (r && (r.repliesFound > 0 || r.bouncesFound > 0 || r.followUpsCreated > 0 || r.followUpsCancelled > 0)) {
     console.log(
-      `[check-replies] threadsChecked=${r.threadsChecked} repliesFound=${r.repliesFound} ` +
+      `[check-replies] threadsChecked=${r.threadsChecked} repliesFound=${r.repliesFound} bouncesFound=${r.bouncesFound} ` +
         `followUpsCreated=${r.followUpsCreated} followUpsCancelled=${r.followUpsCancelled}`,
     );
   }

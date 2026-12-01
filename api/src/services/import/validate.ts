@@ -49,13 +49,14 @@ export interface ExistingProfessorInfo {
   firstSentAt: Date | null;
 }
 
-const STOP_STATUSES = new Set(["REPLIED", "INTERESTED", "INTERVIEW", "DECLINED"]);
+const STOP_STATUSES = new Set(["REPLIED", "INTERESTED", "INTERVIEW", "DECLINED", "BOUNCED"]);
 
 /** Re-import rules for an existing contact: errors block the row, warnings don't. */
 function existingProfessorChecks(info: ExistingProfessorInfo | undefined, errors: string[], warnings: string[]): void {
   if (!info) return;
   if (STOP_STATUSES.has(info.status)) {
-    const what = info.status === "REPLIED" ? "already replied" : `already marked ${info.status}`;
+    const what =
+      info.status === "REPLIED" ? "already replied" : info.status === "BOUNCED" ? "address bounced" : `already marked ${info.status}`;
     errors.push(`Contact ${what}; not scheduling another first email`);
   }
   if (info.hasPendingEmail) errors.push("Already has a scheduled email");
@@ -87,6 +88,7 @@ export function normalizeEmail(email: string): string {
  * Validate rows and render final subject/body.
  * @param template the selected template (null when none was given)
  * @param existing professors already in the DB, keyed by lowercase email
+ * @param deadDomains email domains that can't receive mail: rows using them are errors
  * @param expectedKind set when importing from the Professors or Companies page: rows with an empty
  *   `type` get this kind, and rows of the other kind are errors.
  */
@@ -96,6 +98,8 @@ export function validateImportRows(
   existing: ReadonlyMap<string, ExistingProfessorInfo>,
   expectedKind?: ContactKind,
   sender?: SenderProfile | null,
+  /** Email domains that can't receive mail (DNS check, see services/core/mailDomain.ts). */
+  deadDomains?: ReadonlySet<string>,
 ): ImportPreviewRow[] {
   const seen = new Map<string, number>(); // email → first rowNumber
 
@@ -123,6 +127,8 @@ export function validateImportRows(
       const first = seen.get(email);
       if (first !== undefined) errors.push(`duplicate email (already used on row ${first})`);
       else seen.set(email, rowNumber);
+      const domain = email.split("@")[1] ?? "";
+      if (deadDomains?.has(domain)) errors.push(`email domain "${domain}" can't receive email (no mail server found); check the address`);
     }
 
     for (const col of ["cc", "bcc"] as const) {

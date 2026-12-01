@@ -18,14 +18,16 @@ export interface SendDueResult {
 }
 
 const STALE_SENDING_MS = 10 * 60 * 1000;
-const STOP_STATUSES = new Set(["REPLIED", "INTERESTED", "INTERVIEW", "DECLINED"] as const);
+const STOP_STATUSES = new Set(["REPLIED", "INTERESTED", "INTERVIEW", "DECLINED", "BOUNCED"] as const);
 type StopStatus = typeof STOP_STATUSES extends Set<infer T> ? T : never;
 const CV_MISSING = "CV attachment missing: upload a CV for this contact type (or a general CV) in Settings";
 /** Due follow-ups of stopped professors are cancelled while looking for the one email to send. */
 const MAX_CANDIDATES_PER_USER = 20;
 
 function stopReason(status: string): string {
-  return status === "REPLIED" ? "Contact already replied" : `Contact marked ${status.toLowerCase()}`;
+  if (status === "REPLIED") return "Contact already replied";
+  if (status === "BOUNCED") return "Address bounced";
+  return `Contact marked ${status.toLowerCase()}`;
 }
 
 let running = false;

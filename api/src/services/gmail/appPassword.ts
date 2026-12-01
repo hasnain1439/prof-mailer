@@ -16,6 +16,7 @@ import {
   smtpFallbackThreadId,
   toImapThreadId,
 } from "./appPasswordFormat.js";
+import { type BounceMessage, failedRecipients } from "./bounce.js";
 import { generateMessageId, isSingleAddress, sanitizeHeaderValue } from "./mime.js";
 
 const SMTP_HOST = "smtp.gmail.com";
@@ -380,6 +381,38 @@ export class ImapThreadReader {
       if (uids.length === 0) return [];
       const msgs = await client.fetchAll(uids, { uid: true, envelope: true, internalDate: true }, { uid: true });
       return msgs.map(toThreadMessage).filter((m) => m.date.getTime() > since.getTime());
+    } catch (err) {
+      throw wrap("IMAP", err);
+    } finally {
+      lock.release();
+    }
+  }
+
+  /** Bounce reports (from mailer-daemon / postmaster) received after `since`, with the addresses that failed. */
+  async getBounces(since: Date): Promise<BounceMessage[]> {
+    const client = await this.open();
+    let lock: Awaited<ReturnType<ImapFlow["getMailboxLock"]>>;
+    try {
+      lock = await client.getMailboxLock(this.allMail!, { readOnly: true });
+    } catch (err) {
+      throw wrap("IMAP", err);
+    }
+    try {
+      const uids =
+        (await client.search({ or: [{ from: "mailer-daemon" }, { from: "postmaster" }], since }, { uid: true })) || [];
+      if (uids.length === 0) return [];
+      // The header and the delivery-status part come before the quoted original, so 64 KB is plenty.
+      const msgs = await client.fetchAll(
+        uids.slice(-200),
+        { uid: true, internalDate: true, source: { maxLength: 64 * 1024 } },
+        { uid: true },
+      );
+      return msgs
+        .map((m) => ({
+          date: new Date(m.internalDate ?? 0),
+          failed: failedRecipients(m.source ? m.source.toString("utf8") : ""),
+        }))
+        .filter((b) => b.failed.length > 0 && b.date.getTime() > since.getTime());
     } catch (err) {
       throw wrap("IMAP", err);
     } finally {

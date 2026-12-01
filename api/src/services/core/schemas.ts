@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const PROFESSOR_STATUSES = ["NOT_SENT", "SENT", "REPLIED", "INTERESTED", "INTERVIEW", "DECLINED"] as const;
+export const PROFESSOR_STATUSES = ["NOT_SENT", "SENT", "REPLIED", "INTERESTED", "INTERVIEW", "DECLINED", "BOUNCED"] as const;
 export const CONTACT_KINDS = ["PROFESSOR", "COMPANY"] as const;
 export const EMAIL_STATUSES = ["SCHEDULED", "SENDING", "SENT", "FAILED", "CANCELLED"] as const;
 

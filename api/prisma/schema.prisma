@@ -18,6 +18,8 @@ enum ProfessorStatus {
   INTERESTED
   INTERVIEW
   DECLINED
+  // The address bounced (mailbox or domain not found): no more emails to it.
+  BOUNCED
 }
 
 // A contact is either a professor (Master's admissions) or a company (job applications).

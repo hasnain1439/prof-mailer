@@ -330,6 +330,7 @@ export const profStatusStyles: Record<ProfessorStatus, { tone: StatusTone; cls: 
   INTERESTED: { tone: "sent", cls: toneCls.sent, label: "Interested" },
   INTERVIEW: { tone: "scheduled", cls: toneCls.scheduled, label: "Interview" },
   DECLINED: { tone: "failed", cls: toneCls.failed, label: "Declined" },
+  BOUNCED: { tone: "failed", cls: toneCls.failed, label: "Bounced" },
 };
 
 /** Small status label: 4px radius, tinted background. Pass `tone` or a raw `className`. */

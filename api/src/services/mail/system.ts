@@ -190,3 +190,38 @@ export function sendReplyNoticeEmail(to: string, replies: ReplyNotice[]): Promis
     "reply notice",
   );
 }
+
+export interface BounceNotice {
+  contactId: string;
+  kind: "PROFESSOR" | "COMPANY";
+  name: string;
+  org: string;
+  email: string;
+}
+
+/** "These addresses bounced" notice from the reply checker; one email per run per user. */
+export function sendBounceNoticeEmail(to: string, bounces: BounceNotice[]): Promise<boolean> {
+  const first = bounces[0]!;
+  const who = (b: BounceNotice) => `${b.name} (${b.org})`;
+  const subject =
+    bounces.length === 1 ? `Email to ${who(first)} bounced` : `${bounces.length} emails bounced, including ${who(first)}`;
+  const items = bounces.slice(0, 20).map((b) => `• ${who(b)}: ${b.email}`);
+  const more = bounces.length > 20 ? [`…and ${bounces.length - 20} more.`] : [];
+  const path = bounces.length === 1 ? `/${first.kind === "COMPANY" ? "companies" : "professors"}/${first.contactId}` : "/";
+  const url = `${env.PUBLIC_URL}${path}`;
+  const lines = [
+    bounces.length === 1 ? "This address could not receive your email:" : `${bounces.length} addresses could not receive your email:`,
+    ...items,
+    ...more,
+    "They are marked Bounced and get no follow-ups. If you find a correct address, edit the contact and set its status back to Not sent.",
+  ];
+  return deliver(
+    {
+      to,
+      subject: subject.slice(0, 200),
+      text: `${lines.join("\n")}\n\n${url}\n`,
+      html: layout(lines, { url, label: bounces.length === 1 ? "Open contact" : "Open dashboard" }),
+    },
+    "bounce notice",
+  );
+}

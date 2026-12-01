@@ -112,6 +112,10 @@ export default function SentPage() {
                             <IconReply size={12} />
                             Replied <span className="font-mono">{formatKarachi(e.repliedAt)}</span>
                           </Badge>
+                        ) : e.error?.startsWith("Bounced") ? (
+                          <Badge tone="failed" className="gap-1">
+                            Bounced
+                          </Badge>
                         ) : (
                           <span className="text-xs text-muted">No reply yet</span>
                         )

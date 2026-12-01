@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { domainAcceptsMail } from "../services/core/mailDomain.js";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { uid } from "../lib/auth.js";
@@ -96,6 +97,14 @@ const createSchema = z.object({
 });
 const patchSchema = createSchema.partial();
 
+/** Rejects an address whose domain can't receive email (it would only bounce). */
+async function assertMailDomain(email: string): Promise<void> {
+  const domain = email.split("@")[1] ?? "";
+  if (domain && !(await domainAcceptsMail(domain))) {
+    throw new HttpError(400, `The email domain "${domain}" can't receive email (no mail server found); check the address`);
+  }
+}
+
 professorsRouter.post("/", validateBody(createSchema), async (req, res) => {
   const data = req.body as z.infer<typeof createSchema>;
   const userId = uid(req);
@@ -104,6 +113,7 @@ professorsRouter.post("/", validateBody(createSchema), async (req, res) => {
     select: { id: true },
   });
   if (exists) throw new HttpError(409, "A contact with this email already exists", { id: exists.id });
+  await assertMailDomain(data.email);
   const prof = await prisma.professor.create({ data: { ...data, userId } });
   res.status(201).json(prof);
 });
@@ -119,6 +129,7 @@ professorsRouter.patch("/:id", validateBody(patchSchema), async (req, res) => {
       select: { id: true },
     });
     if (other && other.id !== id) throw new HttpError(409, "A contact with this email already exists", { id: other.id });
+    await assertMailDomain(data.email);
   }
   const prof = await prisma.professor.update({ where: { id, userId }, data }); // P2025 → 404
   res.json(prof);

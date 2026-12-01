@@ -98,7 +98,7 @@ function MessageBlock({ e, sender, onChanged }: { e: Email; sender: string | nul
             <EmailBody body={e.body} isHtml={false} textClassName={cancelled ? "text-muted" : "text-text"} />
           )}
         </div>
-        {e.status === "FAILED" && e.error && (
+        {(e.status === "FAILED" || e.error?.startsWith("Bounced")) && e.error && (
           <Notice tone="error" className="mt-3">
             {e.error}
           </Notice>

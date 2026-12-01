@@ -5,7 +5,7 @@ import { getSettings } from "../lib/settings.js";
 import { renderTemplate } from "../lib/template.js";
 import { createThreadReader, isGmailConnected, type ThreadReader } from "../services/gmail/mailer.js";
 import { parseFromAddress } from "../services/gmail/mime.js";
-import { sendReplyNoticeEmail, type ReplyNotice } from "../services/mail/system.js";
+import { sendBounceNoticeEmail, sendReplyNoticeEmail, type BounceNotice, type ReplyNotice } from "../services/mail/system.js";
 import { DAY_MS, followUpSubject, safeErrorMessage } from "./util.js";
 import type { SenderProfile } from "../lib/template.js";
 import { loadSenderProfile } from "../services/core/sender.js";
@@ -15,6 +15,7 @@ export interface CheckRepliesResult {
   repliesFound: number;
   followUpsCreated: number;
   followUpsCancelled: number;
+  bouncesFound: number;
 }
 
 const LAST_CHECK_KEY = "lastReplyCheckAt";
@@ -28,7 +29,7 @@ async function cancelFollowUpsForStoppedProfessors(): Promise<number> {
     where: {
       status: "SCHEDULED",
       followUpNo: { gt: 0 },
-      professor: { status: { in: ["REPLIED", "INTERESTED", "INTERVIEW", "DECLINED"] } },
+      professor: { status: { in: ["REPLIED", "INTERESTED", "INTERVIEW", "DECLINED", "BOUNCED"] } },
     },
     data: { status: "CANCELLED" },
   });
@@ -56,6 +57,66 @@ export function findReply<M extends { from: string; date: Date }>(
     return from !== "" && !ownAddresses.has(from) && !SYSTEM_SENDER.test(from) && m.date.getTime() > firstSentAt.getTime();
   });
   return candidates.find((m) => parseFromAddress(m.from) === contact) ?? candidates[0];
+}
+
+/** How far back bounce reports are searched (older sends are assumed delivered). */
+const BOUNCE_LOOKBACK_MS = 30 * DAY_MS;
+/** Bounces dated a little before the send (clock differences) still count. */
+const BOUNCE_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/**
+ * Marks contacts whose address bounced: status BOUNCED, scheduled emails cancelled, the sent email
+ * gets the reason. Only contacts still at SENT are considered (a reply or a manual status wins).
+ */
+async function checkBouncesForUser(userId: string, reader: ThreadReader, now: Date): Promise<BounceNotice[]> {
+  const contacts = await prisma.professor.findMany({
+    where: { userId, status: "SENT" },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      university: true,
+      kind: true,
+      emails: { where: { status: "SENT" }, select: { sentAt: true }, orderBy: { sentAt: "asc" }, take: 1 },
+    },
+  });
+  const byEmail = new Map<string, (typeof contacts)[number] & { firstSentAt: Date }>();
+  let earliest = now.getTime();
+  for (const c of contacts) {
+    const firstSentAt = c.emails[0]?.sentAt;
+    if (!firstSentAt) continue;
+    byEmail.set(c.email.trim().toLowerCase(), { ...c, firstSentAt });
+    earliest = Math.min(earliest, firstSentAt.getTime());
+  }
+  if (byEmail.size === 0) return [];
+
+  const since = new Date(Math.max(earliest - BOUNCE_CLOCK_SKEW_MS, now.getTime() - BOUNCE_LOOKBACK_MS));
+  const bounces = await reader.getBounces(since);
+  const notices: BounceNotice[] = [];
+  const done = new Set<string>();
+  for (const b of bounces) {
+    for (const address of b.failed) {
+      const c = byEmail.get(address);
+      if (!c || done.has(c.id)) continue;
+      if (b.date.getTime() < c.firstSentAt.getTime() - BOUNCE_CLOCK_SKEW_MS) continue;
+      done.add(c.id);
+      const [marked] = await prisma.$transaction([
+        prisma.professor.updateMany({ where: { id: c.id, userId, status: "SENT" }, data: { status: "BOUNCED" } }),
+        prisma.email.updateMany({
+          where: { userId, professorId: c.id, status: "SCHEDULED" },
+          data: { status: "CANCELLED", error: "Address bounced" },
+        }),
+        prisma.email.updateMany({
+          where: { userId, professorId: c.id, status: "SENT", error: null },
+          data: { error: "Bounced: this address could not receive the email" },
+        }),
+      ]);
+      if (marked.count > 0) {
+        notices.push({ contactId: c.id, kind: c.kind, name: c.name, org: c.university, email: c.email });
+      }
+    }
+  }
+  return notices;
 }
 
 /** First existing template among the preferred ids, else any follow-up template. */
@@ -110,10 +171,24 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
   const notices: ReplyNotice[] = [];
   // Sender profile for follow-up templates, loaded on first use.
   let sender: SenderProfile | undefined;
+  // Contacts found bounced in this run: no reply check or follow-up for them.
+  let bounced: BounceNotice[] = [];
 
   try {
+    if (threads.size > 0) {
+      try {
+        reader ??= await createThreadReader(userId);
+        bounced = await checkBouncesForUser(userId, reader, now);
+        result.bouncesFound += bounced.length;
+      } catch (err) {
+        console.error(`[check-replies] user ${userId} bounce check failed: ${safeErrorMessage(err)}`);
+      }
+    }
+    const bouncedIds = new Set(bounced.map((b) => b.contactId));
+
     for (const [threadId, emails] of threads) {
       if (emails.some((e) => e.repliedAt)) continue;
+      if (bouncedIds.has(emails[0]!.professorId)) continue;
       const head = emails[emails.length - 1]!; // latest SENT (ordered by sentAt asc)
       const root = emails.find((e) => e.followUpNo === 0) ?? emails[0]!;
       const professor = head.professor;
@@ -219,14 +294,15 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
     if (reader) await (reader as ThreadReader).close().catch(() => undefined);
   }
 
-  if (notices.length > 0) {
+  if (notices.length > 0 || bounced.length > 0) {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (user) await sendReplyNoticeEmail(user.email, notices);
+    if (user && notices.length > 0) await sendReplyNoticeEmail(user.email, notices);
+    if (user && bounced.length > 0) await sendBounceNoticeEmail(user.email, bounced);
   }
 }
 
 export async function runCheckReplies(now: Date = new Date()): Promise<CheckRepliesResult> {
-  const result: CheckRepliesResult = { threadsChecked: 0, repliesFound: 0, followUpsCreated: 0, followUpsCancelled: 0 };
+  const result: CheckRepliesResult = { threadsChecked: 0, repliesFound: 0, followUpsCreated: 0, followUpsCancelled: 0, bouncesFound: 0 };
   if (running) {
     console.log("[check-replies] previous run still in progress; skipping");
     return result;

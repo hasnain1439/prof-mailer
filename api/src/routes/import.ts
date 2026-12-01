@@ -1,4 +1,5 @@
 import { Router, type RequestHandler } from "express";
+import { findDeadDomains } from "../services/core/mailDomain.js";
 import multer from "multer";
 import Papa from "papaparse";
 import { z } from "zod";
@@ -261,6 +262,7 @@ importRouter.post("/preview", uploadFile, async (req, res) => {
     await existingProfessors(prisma, userId, parsed),
     expectedKindOf(req.body?.type),
     await loadSenderProfile(userId),
+    await findDeadDomains(parsed.map((r) => r.data.email)),
   );
   const errorCount = rows.filter((r) => r.errors.length > 0).length;
   res.json({ rows, validCount: rows.length - errorCount, errorCount });
@@ -297,12 +299,14 @@ importRouter.post("/commit", validateBody(commitSchema), async (req, res) => {
   const templateId = body.templateId || null;
   const attachCv = body.attachCv ?? template?.attachCv ?? false;
   const sender = await loadSenderProfile(userId);
+  // DNS lookups happen before the transaction (not while it holds locks).
+  const deadDomains = await findDeadDomains(parsed.map((r) => r.data.email));
 
   const result = await prisma.$transaction(
     async (tx) => {
       // Re-validate against the DB inside the transaction (same rules as the preview, incl. re-import errors).
       const existing = await existingProfessors(tx, userId, parsed);
-      const valid = validateImportRows(parsed, template, existing, expectedKindOf(body.type), sender).filter((r) => r.errors.length === 0);
+      const valid = validateImportRows(parsed, template, existing, expectedKindOf(body.type), sender, deadDomains).filter((r) => r.errors.length === 0);
       let professorsCreated = 0;
       let professorsUpdated = 0;
       let emailsCreated = 0;
