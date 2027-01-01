@@ -320,6 +320,7 @@ export class ImapThreadReader {
 
   private async open(): Promise<ImapFlow> {
     if (this.client?.usable) return this.client;
+    if (this.client) await this.close();
     this.client = imapClient(this.creds);
     try {
       await this.client.connect();
@@ -376,8 +377,9 @@ export class ImapThreadReader {
       throw wrap("IMAP", err);
     }
     try {
-      // IMAP SINCE is day-granular; the exact time is checked below.
-      const uids = (await client.search({ from: address, since }, { uid: true })) || [];
+      // IMAP SINCE is day-granular and evaluated in the server's timezone; widen by 1 day, then filter exact timestamps below.
+      const imapSince = new Date(since.getTime() - 24 * 60 * 60 * 1000);
+      const uids = (await client.search({ from: address, since: imapSince }, { uid: true })) || [];
       if (uids.length === 0) return [];
       const msgs = await client.fetchAll(uids, { uid: true, envelope: true, internalDate: true }, { uid: true });
       return msgs.map(toThreadMessage).filter((m) => m.date.getTime() > since.getTime());
@@ -398,8 +400,9 @@ export class ImapThreadReader {
       throw wrap("IMAP", err);
     }
     try {
+      const imapSince = new Date(since.getTime() - 24 * 60 * 60 * 1000);
       const uids =
-        (await client.search({ or: [{ from: "mailer-daemon" }, { from: "postmaster" }], since }, { uid: true })) || [];
+        (await client.search({ or: [{ from: "mailer-daemon" }, { from: "postmaster" }], since: imapSince }, { uid: true })) || [];
       if (uids.length === 0) return [];
       // The header and the delivery-status part come before the quoted original, so 64 KB is plenty.
       const msgs = await client.fetchAll(
