@@ -149,7 +149,12 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
     [account?.email, account?.gmailAccount?.email].filter((a): a is string => !!a).map((a) => a.trim().toLowerCase()),
   );
   const sent = await prisma.email.findMany({
-    where: { userId, status: "SENT", gmailThreadId: { not: null } },
+    where: {
+      userId,
+      status: "SENT",
+      gmailThreadId: { not: null },
+      professor: { status: { notIn: ["BOUNCED", "DECLINED"] } },
+    },
     orderBy: { sentAt: "asc" },
     include: { professor: true },
   });
@@ -210,13 +215,13 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
               data: { repliedAt: reply.date },
             }),
             prisma.professor.updateMany({
-              where: { id: professor.id, userId, status: { notIn: ["INTERESTED", "INTERVIEW", "DECLINED"] } },
+              where: { id: professor.id, userId, status: { notIn: ["INTERESTED", "INTERVIEW", "DECLINED", "BOUNCED"] } },
               data: { status: "REPLIED" },
             }),
           ]);
           const c = await prisma.email.updateMany({
             where: { userId, professorId: professor.id, status: "SCHEDULED", followUpNo: { gt: 0 } },
-            data: { status: "CANCELLED" },
+            data: { status: "CANCELLED", error: "Contact already replied" },
           });
           result.followUpsCancelled += c.count;
           notices.push({
@@ -312,8 +317,14 @@ export async function runCheckReplies(now: Date = new Date()): Promise<CheckRepl
     await setAppState(LAST_CHECK_KEY, new Date().toISOString());
     result.followUpsCancelled += await cancelFollowUpsForStoppedProfessors();
     const users = await prisma.email.findMany({
-      // Blocked users are skipped (no IMAP logins, no new follow-ups for them).
-      where: { status: "SENT", gmailThreadId: { not: null }, repliedAt: null, user: { blockedAt: null } },
+      // Blocked users and permanently stopped contacts (BOUNCED/DECLINED) are skipped.
+      where: {
+        status: "SENT",
+        gmailThreadId: { not: null },
+        repliedAt: null,
+        user: { blockedAt: null },
+        professor: { status: { notIn: ["BOUNCED", "DECLINED"] } },
+      },
       distinct: ["userId"],
       select: { userId: true },
     });
