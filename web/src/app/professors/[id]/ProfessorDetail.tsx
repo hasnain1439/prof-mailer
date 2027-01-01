@@ -48,6 +48,9 @@ function Row({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function ExternalUrl({ url }: { url: string }) {
+  if (!/^https?:\/\/\S+$/i.test(url)) {
+    return <span className="font-mono text-[13px] break-all">{url}</span>;
+  }
   return (
     <a href={url} target="_blank" rel="noreferrer" className={`${link} inline-flex items-center gap-1 font-mono text-[13px] font-normal break-all`}>
       {url.replace(/^https?:\/\//, "")}
