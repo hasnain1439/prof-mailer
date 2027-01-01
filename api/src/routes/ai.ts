@@ -13,6 +13,7 @@ import { HttpError, validateBody } from "../lib/http.js";
 import { prisma } from "../lib/prisma.js";
 import { rateLimit } from "../middleware/security.js";
 import { loadSenderProfile } from "../services/core/sender.js";
+import { findCvFor } from "../services/storage/cvStore.js";
 
 export const aiRouter = Router();
 
@@ -64,15 +65,15 @@ aiRouter.post(
     const userId = uid(req);
     const anthropic = getClient();
 
-    const [contact, template, user, cv, profile] = await Promise.all([
+    const [contact, template, user, profile] = await Promise.all([
       prisma.professor.findFirst({ where: { id: contactId, userId } }),
       templateId ? prisma.template.findFirst({ where: { id: templateId, userId } }) : null,
       prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
-      prisma.userCv.findFirst({ where: { userId }, select: { filename: true } }),
       loadSenderProfile(userId),
     ]);
     if (!contact) throw new HttpError(404, "Contact not found");
     if (templateId && !template) throw new HttpError(404, "Template not found");
+    const cv = await findCvFor(userId, contact.kind);
 
     const input = {
       recipientKind: contact.kind,
@@ -90,7 +91,7 @@ aiRouter.post(
       sender: {
         ...profile,
         name: profile.myName ?? user?.name ?? null,
-        cvWillBeAttached: Boolean(cv) && contact.kind === "COMPANY",
+        cvWillBeAttached: Boolean(cv) && (contact.kind === "COMPANY" || Boolean(template?.attachCv)),
       },
       referenceTemplate: template ? { subject: template.subject, body: template.body } : null,
       userInstructions: instructions ?? null,
