@@ -318,7 +318,7 @@ export default function AdminPage() {
   const allowed = !!user?.isAdmin;
 
   useEffect(() => {
-    if (user && !allowed) router.replace("/");
+    if (user && !allowed) router.replace("/dashboard");
   }, [user, allowed, router]);
 
   if (!allowed) return <Loading rows={2} />;

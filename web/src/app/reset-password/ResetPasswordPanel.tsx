@@ -31,7 +31,7 @@ export function ResetPasswordCard({ token }: { token: string | null }) {
       setDone(true);
       // Full reload so the new session cookie is picked up by AuthProvider.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.setTimeout(() => window.location.assign("/"), 1200);
+      window.setTimeout(() => window.location.assign("/dashboard"), 1200);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);

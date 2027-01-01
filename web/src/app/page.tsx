@@ -1,425 +1,292 @@
-"use client";
-
+import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { contactHref } from "@/lib/types";
-import { api } from "@/lib/api";
-import { formatKarachi } from "@/lib/time";
-import { useApi } from "@/lib/useApi";
-import { EmailActions } from "@/components/EmailActions";
-import { NoticeBanner } from "@/components/AppNotice";
-import { useGmailStatus } from "@/components/GmailStatus";
-import { IconArrowRight, IconBuilding, IconCheck, IconClock, IconGraduation, IconInbox, IconRefresh, IconReply } from "@/components/icons";
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  ErrorBox,
-  Mono,
-  Notice,
-  PageHeader,
-  Skeleton,
-  TypeChip,
-  btnPrimary,
-  contactOrg,
-  btnSecondary,
-  btnSmall,
-  link,
-} from "@/components/ui";
+import { Logo } from "@/components/Logo";
+import { SITE_URL } from "@/lib/site";
 
-function Stat({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="rounded-md border border-border bg-surface px-4 py-3">
-      <p className="text-[13px] text-muted">{label}</p>
-      <p className="mt-0.5 font-mono text-xl leading-7 font-medium text-text tabular-nums">{value}</p>
-      {children}
-    </div>
-  );
-}
+const description =
+  "Plan personalized professor outreach and job-application emails, schedule follow-ups, track replies, and manage every contact in one workspace with ApplyReach.";
 
-function StatSkeleton() {
-  return (
-    <div className="rounded-md border border-border bg-surface px-4 py-3">
-      <Skeleton className="h-3 w-20" />
-      <Skeleton className="mt-2.5 h-5 w-12" />
-    </div>
-  );
-}
+export const metadata: Metadata = {
+  title: "Professor Outreach and Job Application Email Tracker | ApplyReach",
+  description,
+  alternates: { canonical: SITE_URL },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+  openGraph: {
+    type: "website",
+    url: SITE_URL,
+    title: "Professor Outreach and Job Application Email Tracker | ApplyReach",
+    description,
+    siteName: "ApplyReach",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Professor Outreach and Job Application Email Tracker",
+    description,
+    images: ["/opengraph-image"],
+  },
+};
 
-/** Sending account line, plus warning notices for dry run / no Gmail connected. */
-function SendingFromBanner() {
-  const { data, error } = useGmailStatus();
-  if (error && !data) {
-    return (
-      <div className="mb-4 flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-2 text-[13px] text-muted">
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted" />
-        API offline: can&apos;t tell which Gmail account is connected.
-      </div>
-    );
-  }
-  if (!data) return <Skeleton className="mb-4 h-9 w-full" />;
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}#website`,
+      url: SITE_URL,
+      name: "ApplyReach",
+      description,
+      inLanguage: "en",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${SITE_URL}#application`,
+      name: "ApplyReach",
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: SITE_URL,
+      description,
+      featureList: [
+        "Organize professor and company contacts",
+        "Schedule personalized outreach emails",
+        "Track replies and follow-ups",
+        "Manage job application contacts and CV attachments",
+      ],
+    },
+  ],
+};
 
-  const dryRun = data.dryRun && (
-    <Notice tone="warning" title="Dry run is on">
-      No real emails are sent; they are only logged. Dry run is a server setting controlled by the app owner.
-    </Notice>
-  );
+const features = [
+  {
+    title: "Professor outreach",
+    body: "Keep university and professor contacts together. Import a CSV or spreadsheet, personalize messages with contact details, and plan your academic outreach.",
+  },
+  {
+    title: "Job application follow-up",
+    body: "Track companies, roles, recruiter details, and job links alongside your outreach. Add your CV to messages when it is relevant.",
+  },
+  {
+    title: "A clear email workflow",
+    body: "Review scheduled messages, manage your queue, see sent emails, and keep replies and follow-ups organized in one workspace.",
+  },
+];
 
-  if (data.connected) {
-    return (
-      <>
-        <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border bg-surface px-3 py-2 text-[13px]">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-          <span className="text-muted">Sending from</span>
-          <Mono className="text-text">{data.email ?? "your connected account"}</Mono>
-          <Link href="/gmail" className={`ml-auto ${link}`}>
-            Manage
-          </Link>
-        </div>
-        {dryRun}
-      </>
-    );
-  }
+const steps = [
+  {
+    title: "Organize your contacts",
+    body: "Add professors or companies individually, or import contact details from a CSV or XLSX file.",
+  },
+  {
+    title: "Prepare your message",
+    body: "Use reusable templates and contact details to write a personal email for each opportunity.",
+  },
+  {
+    title: "Schedule and follow up",
+    body: "Choose when messages should be sent, review the queue, and keep track of replies and next steps.",
+  },
+];
+
+const faqs = [
+  {
+    question: "Who is ApplyReach for?",
+    answer:
+      "ApplyReach is for students and applicants organizing email outreach to university professors, research contacts, or companies and recruiters.",
+  },
+  {
+    question: "Can I send outreach from my own Gmail account?",
+    answer:
+      "Yes. Connect the Gmail account you want to send from. ApplyReach uses that account for scheduled messages and helps you review the sending queue.",
+  },
+  {
+    question: "Can I import professors and companies?",
+    answer:
+      "Yes. You can import contact lists from CSV or XLSX files and manage professor and company contacts separately.",
+  },
+  {
+    question: "Does ApplyReach help with replies and follow-ups?",
+    answer:
+      "ApplyReach brings replies into a dedicated inbox and can schedule follow-ups based on your settings when a contact has not replied.",
+  },
+];
+
+export default function HomePage() {
   return (
     <>
-      <Notice
-        tone="warning"
-        title="No Gmail account connected"
-        action={
-          <Link href="/gmail" className={`${btnPrimary} ${btnSmall}`}>
-            Connect Gmail
-          </Link>
-        }
-      >
-        Scheduled emails can&apos;t be sent until you connect one.
-      </Notice>
-      {dryRun}
-    </>
-  );
-}
-
-function GettingStarted() {
-  const gmail = useGmailStatus();
-  const templates = useApi(() => api.listTemplates());
-  const settings = useApi(() => api.getSettings());
-  const professors = useApi(() => api.listProfessors());
-
-  if (!gmail.data || !templates.data || !settings.data || !professors.data) return null;
-
-  const followUpId = settings.data.followUpTemplateId;
-  const items = [
-    {
-      done: gmail.data.connected,
-      title: "Connect your Gmail (App Password)",
-      help: gmail.data.connected ? `Sending from ${gmail.data.email ?? "your account"}` : "Every email is sent from the account you connect.",
-      href: "/gmail",
-      cta: "Connect",
-    },
-    {
-      done: templates.data.some((t) => !t.isFollowUp),
-      title: "Create an initial email template",
-      help: "The first email each contact receives.",
-      href: "/templates",
-      cta: "Create template",
-    },
-    {
-      done: !!followUpId && templates.data.some((t) => t.id === followUpId && t.isFollowUp),
-      title: "Add a follow-up template and select it in Settings",
-      help: templates.data.some((t) => t.isFollowUp)
-        ? "You have a follow-up template; choose it under Settings → Follow-up template."
-        : "Create a template marked as follow-up, then select it in Settings.",
-      href: templates.data.some((t) => t.isFollowUp) ? "/settings" : "/templates",
-      cta: templates.data.some((t) => t.isFollowUp) ? "Open settings" : "Create follow-up",
-    },
-    {
-      done: professors.data.length > 0,
-      title: "Import contacts",
-      help: "Upload a CSV/XLSX of professors or companies and schedule their emails.",
-      href: "/import",
-      cta: "Import",
-    },
-  ];
-  const doneCount = items.filter((i) => i.done).length;
-  if (doneCount === items.length) return null;
-
-  return (
-    <Card
-      title="Getting started"
-      flush
-      actions={
-        <div className="flex items-center gap-2 text-muted">
-          <Mono className="!text-xs">
-            {doneCount} / {items.length}
-          </Mono>
-          <div className="h-1 w-24 overflow-hidden rounded-sm bg-border" aria-hidden="true">
-            <div className="h-full bg-accent" style={{ width: `${(doneCount / items.length) * 100}%` }} />
-          </div>
-        </div>
-      }
-    >
-      <ol className="divide-y divide-border">
-        {items.map((item, i) => (
-          <li key={item.title} className="flex items-center gap-3 px-4 py-2">
-            <span
-              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-sm border font-mono text-[11px] ${
-                item.done ? "border-accent bg-accent text-on-accent" : "border-border text-muted"
-              }`}
-            >
-              {item.done ? <IconCheck size={12} /> : i + 1}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className={`text-[13px] font-medium ${item.done ? "text-muted line-through" : "text-text"}`}>
-                {item.title}
-                {item.done && <span className="sr-only"> (done)</span>}
-              </p>
-              <p className="truncate text-xs text-muted">{item.help}</p>
-            </div>
-            {!item.done && (
-              <Link href={item.href} className={`${btnSecondary} ${btnSmall}`}>
-                {item.cta}
-              </Link>
-            )}
-          </li>
-        ))}
-      </ol>
-    </Card>
-  );
-}
-
-function CardLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} className={`inline-flex items-center gap-1 text-[13px] ${link}`}>
-      {children}
-      <IconArrowRight size={14} />
-    </Link>
-  );
-}
-
-/** Overdue (due, not done) reminders; renders nothing when there are none. */
-function DueReminders() {
-  const { data } = useApi(() => api.listReminders({ status: "due" }));
-  if (!data || data.length === 0) return null;
-  return (
-    <Notice
-      tone="warning"
-      title={`${data.length} reminder${data.length === 1 ? "" : "s"} due`}
-      action={
-        <Link href="/reminders" className={`text-xs ${link}`}>
-          Open reminders
-        </Link>
-      }
-    >
-      {data
-        .slice(0, 3)
-        .map((r) => `• ${r.title}${r.contact ? ` (${r.contact.name})` : ""}`)
-        .join("\n")}
-      {data.length > 3 ? `\n…and ${data.length - 3} more` : ""}
-    </Notice>
-  );
-}
-
-export default function DashboardPage() {
-  const { data, error, loading, reload } = useApi(() => api.dashboard());
-  const sentPct = data ? Math.min(100, (data.counts.sentToday / Math.max(1, data.dailySendLimit)) * 100) : 0;
-
-  return (
-    <div>
-      <PageHeader title="Dashboard" description="Your outreach at a glance. All times are Karachi time (PKT).">
-        <Button onClick={reload} disabled={loading}>
-          <IconRefresh className={loading ? "animate-spin" : undefined} />
-          Refresh
-        </Button>
-      </PageHeader>
-
-      <SendingFromBanner />
-      <ErrorBox error={error} onRetry={reload} />
-      <NoticeBanner />
-      <DueReminders />
-
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {!data ? (
-          <>
-            <StatSkeleton />
-            <StatSkeleton />
-            <StatSkeleton />
-            <StatSkeleton />
-          </>
-        ) : (
-          <>
-            <Stat label="Scheduled" value={data.counts.scheduled} />
-            <Stat
-              label="Sent today"
-              value={
-                <>
-                  {data.counts.sentToday}
-                  <span className="text-sm text-muted"> / {data.dailySendLimit}</span>
-                </>
-              }
-            >
-              <div className="mt-2 h-1 overflow-hidden rounded-sm bg-border" title={`${Math.round(sentPct)}% of daily limit`}>
-                <div className={`h-full ${sentPct >= 100 ? "bg-replied-fg" : "bg-accent"}`} style={{ width: `${sentPct}%` }} />
-              </div>
-            </Stat>
-            <Stat label="Replied" value={data.counts.replied}>
-              <div className="mt-1 flex items-center gap-2 text-xs">
-                <Link href="/replies" className={link}>
-                  Open Replies inbox
-                </Link>
-                {(data.counts.unreadReplies ?? 0) > 0 && (
-                  <Badge tone="replied">{data.counts.unreadReplies} unread</Badge>
-                )}
-              </div>
-            </Stat>
-            <Stat label="Failed" value={<span className={data.counts.failed > 0 ? "text-failed-fg" : undefined}>{data.counts.failed}</span>}>
-              {data.counts.failed > 0 && (
-                <Link href="/queue" className={`mt-1 inline-block text-xs ${link}`}>
-                  Review in queue
-                </Link>
-              )}
-            </Stat>
-          </>
-        )}
-      </div>
-
-      {data?.contacts && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-surface px-3 py-2 text-[13px]">
-          <span className="text-muted">Contacts</span>
-          <Link href="/professors" className="inline-flex items-center gap-1.5 text-text hover:text-accent">
-            <IconGraduation size={14} className="text-muted" />
-            <Mono>{data.contacts.professors}</Mono>
-            {data.contacts.professors === 1 ? "professor" : "professors"}
-          </Link>
-          <Link href="/companies" className="inline-flex items-center gap-1.5 text-text hover:text-accent">
-            <IconBuilding size={14} className="text-muted" />
-            <Mono>{data.contacts.companies}</Mono>
-            {data.contacts.companies === 1 ? "company" : "companies"}
-          </Link>
-        </div>
-      )}
-
-      <GettingStarted />
-
-      {loading && !data && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Skeleton className="h-64" />
-          <Skeleton className="h-64" />
-        </div>
-      )}
-
-      {data && data.recentReplies && data.recentReplies.length > 0 && (
-        <Card
-          title="Recent replies"
-          description="Latest replies in your Replies inbox"
-          flush
-          actions={<CardLink href="/replies">Replies inbox</CardLink>}
-        >
-          <ul className="divide-y divide-border">
-            {data.recentReplies.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-bg">
-                <div className="min-w-0 flex-1 basis-56">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Link href={`/replies?id=${encodeURIComponent(r.id)}`} className="truncate text-[13px] font-medium text-text hover:text-accent">
-                      {r.professor.name}
-                    </Link>
-                    {!r.readAt && <Badge tone="replied">Unread</Badge>}
-                    <span className="truncate text-xs text-muted">{contactOrg(r.professor)}</span>
-                  </div>
-                  <p className="truncate text-[13px] text-muted" title={r.subject}>
-                    {r.subject}
-                    {r.snippet ? ` — ${r.snippet}` : ""}
-                  </p>
-                </div>
-                <Mono className="shrink-0 !text-xs whitespace-nowrap text-muted">{formatKarachi(r.receivedAt)}</Mono>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {data && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Card title="Upcoming" description="Next 10 scheduled emails" flush className="!mb-0" actions={<CardLink href="/queue">Full queue</CardLink>}>
-            {data.upcoming.length === 0 ? (
-              <EmptyState
-                compact
-                icon={<IconClock />}
-                title="Nothing scheduled"
-                action={
-                  <Link href="/import" className={`${btnPrimary} ${btnSmall}`}>
-                    Import contacts
-                  </Link>
-                }
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
+      />
+      <div className="min-h-screen bg-bg text-text">
+        <header className="border-b border-border bg-surface">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+            <Link href="/" aria-label="ApplyReach home" className="rounded-md">
+              <Logo />
+            </Link>
+            <nav aria-label="Main navigation" className="hidden items-center gap-6 text-sm text-muted sm:flex">
+              <a href="#features" className="hover:text-text">Features</a>
+              <a href="#how-it-works" className="hover:text-text">How it works</a>
+              <a href="#faq" className="hover:text-text">FAQ</a>
+            </nav>
+            <div className="flex items-center gap-3">
+              <Link href="/login" className="text-sm font-medium text-muted hover:text-text">Sign in</Link>
+              <Link
+                href="/signup"
+                className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-on-accent hover:bg-accent-hover"
               >
-                Import a list of professors or companies to schedule your first emails.
-              </EmptyState>
-            ) : (
-              <ul className="divide-y divide-border">
-                {data.upcoming.map((e) => (
-                  <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 hover:bg-bg">
-                    <div className="min-w-0 flex-1 basis-56">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Link href={contactHref(e.professor)} className="truncate text-[13px] font-medium text-text hover:text-accent">
-                          {e.professor.name}
-                        </Link>
-                        <TypeChip followUpNo={e.followUpNo} />
-                      </div>
-                      <p className="truncate text-[13px] text-muted" title={`${e.subject} · ${contactOrg(e.professor)}`}>
-                        {e.subject}
-                      </p>
-                    </div>
-                    <Mono className="shrink-0 !text-xs whitespace-nowrap text-muted">{formatKarachi(e.scheduledAt)}</Mono>
-                    <div className="shrink-0">
-                      <EmailActions email={e} onChanged={reload} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+                Get started
+              </Link>
+            </div>
+          </div>
+        </header>
 
-          <Card title="Recently sent" description="Last 10 emails sent" flush className="!mb-0" actions={<CardLink href="/sent">All sent</CardLink>}>
-            {data.recentSent.length === 0 ? (
-              <EmptyState compact icon={<IconInbox />} title="Nothing sent yet">
-                Sent emails and replies will appear here.
-              </EmptyState>
-            ) : (
-              <ul className="divide-y divide-border">
-                {data.recentSent.map((e) => (
-                  <li key={e.id} className="flex items-center gap-3 px-4 py-2 hover:bg-bg">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Link href={contactHref(e.professor)} className="truncate text-[13px] font-medium text-text hover:text-accent">
-                          {e.professor.name}
-                        </Link>
-                        <TypeChip followUpNo={e.followUpNo} />
-                        {e.repliedAt && (
-                          <Badge tone="replied" className="gap-1">
-                            <IconReply size={12} />
-                            Replied
-                          </Badge>
-                        )}
+        <main>
+          <section aria-labelledby="hero-title" className="border-b border-border">
+            <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+              <div>
+                <p className="mb-4 text-xs font-semibold tracking-[0.16em] text-accent uppercase">
+                  Thoughtful academic and career outreach
+                </p>
+                <h1 id="hero-title" className="max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
+                  Make professor outreach and job application follow-ups easier to manage.
+                </h1>
+                <p className="mt-5 max-w-2xl text-base leading-7 text-muted sm:text-lg">
+                  ApplyReach helps you organize contacts, personalize outreach emails, schedule messages from your Gmail account, and keep track of replies—all in one workspace.
+                </p>
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/signup"
+                    className="rounded-md bg-accent px-5 py-3 text-sm font-semibold text-on-accent hover:bg-accent-hover"
+                  >
+                    Create your workspace
+                  </Link>
+                  <Link
+                    href="/login"
+                    className="rounded-md border border-border bg-surface px-5 py-3 text-sm font-semibold text-text hover:bg-bg"
+                  >
+                    Sign in
+                  </Link>
+                </div>
+                <p className="mt-4 text-xs text-muted">
+                  Send with your connected Gmail account. Review your schedule and queue in ApplyReach.
+                </p>
+              </div>
+
+              <div className="rounded-lg border border-border bg-surface p-6 shadow-sm sm:p-8">
+                <p className="text-sm font-semibold text-accent">One workspace for the whole process</p>
+                <ol className="mt-5 space-y-5">
+                  {steps.map((step, index) => (
+                    <li key={step.title} className="flex gap-4">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border font-mono text-xs text-muted">
+                        {index + 1}
+                      </span>
+                      <div>
+                        <h2 className="text-sm font-semibold">{step.title}</h2>
+                        <p className="mt-1 text-sm leading-6 text-muted">{step.body}</p>
                       </div>
-                      <p className="truncate text-[13px] text-muted" title={e.subject}>
-                        {e.subject}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <Mono className="block !text-xs whitespace-nowrap text-muted">{formatKarachi(e.sentAt)}</Mono>
-                      {e.repliedAt && (
-                        <Mono className="block !text-xs whitespace-nowrap text-text">
-                          <span className="font-sans text-muted">Replied </span>
-                          {formatKarachi(e.repliedAt)}
-                        </Mono>
-                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+          </section>
+
+          <section id="features" aria-labelledby="features-title" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-20">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">A more organized process</p>
+              <h2 id="features-title" className="mt-3 text-3xl font-semibold tracking-tight">
+                From first email to reply, keep your outreach in view.
+              </h2>
+              <p className="mt-4 leading-7 text-muted">
+                Reaching out to professors and employers takes preparation. ApplyReach gives you a practical place to manage the contacts, messages, and follow-ups behind each application.
+              </p>
+            </div>
+            <div className="mt-8 grid gap-4 md:grid-cols-3">
+              {features.map((feature) => (
+                <article key={feature.title} className="rounded-lg border border-border bg-surface p-5">
+                  <h3 className="text-base font-semibold">{feature.title}</h3>
+                  <p className="mt-3 text-sm leading-6 text-muted">{feature.body}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section id="how-it-works" aria-labelledby="workflow-title" className="border-y border-border bg-surface">
+            <div className="mx-auto grid max-w-6xl gap-8 px-4 py-16 sm:px-6 md:grid-cols-[0.8fr_1.2fr] md:py-20">
+              <div>
+                <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">How it works</p>
+                <h2 id="workflow-title" className="mt-3 text-3xl font-semibold tracking-tight">
+                  Plan personal outreach, not bulk blasts.
+                </h2>
+                <p className="mt-4 leading-7 text-muted">
+                  Build a repeatable application email workflow while keeping control of your contacts, templates, and sending schedule.
+                </p>
+              </div>
+              <ol className="divide-y divide-border rounded-lg border border-border">
+                {steps.map((step, index) => (
+                  <li key={step.title} className="flex gap-4 p-5">
+                    <span className="font-mono text-sm text-accent">0{index + 1}</span>
+                    <div>
+                      <h3 className="font-semibold">{step.title}</h3>
+                      <p className="mt-1 text-sm leading-6 text-muted">{step.body}</p>
                     </div>
                   </li>
                 ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-      )}
-    </div>
+              </ol>
+            </div>
+          </section>
+
+          <section id="faq" aria-labelledby="faq-title" className="mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-20">
+            <p className="text-xs font-semibold tracking-[0.16em] text-accent uppercase">Frequently asked questions</p>
+            <h2 id="faq-title" className="mt-3 text-3xl font-semibold tracking-tight">About ApplyReach</h2>
+            <div className="mt-6 divide-y divide-border border-y border-border">
+              {faqs.map((faq) => (
+                <article key={faq.question} className="py-5">
+                  <h3 className="font-semibold">{faq.question}</h3>
+                  <p className="mt-2 text-sm leading-6 text-muted">{faq.answer}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="border-t border-border bg-surface">
+            <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-5 px-4 py-12 sm:px-6 md:flex-row md:items-center">
+              <div>
+                <h2 className="text-2xl font-semibold">Bring your outreach into one clear workflow.</h2>
+                <p className="mt-2 text-sm text-muted">Start organizing professor and job application emails with ApplyReach.</p>
+              </div>
+              <Link
+                href="/signup"
+                className="shrink-0 rounded-md bg-accent px-5 py-3 text-sm font-semibold text-on-accent hover:bg-accent-hover"
+              >
+                Get started
+              </Link>
+            </div>
+          </section>
+        </main>
+
+        <footer className="border-t border-border">
+          <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 text-sm text-muted sm:px-6 md:flex-row md:items-center md:justify-between">
+            <Link href="/" aria-label="ApplyReach home" className="w-fit rounded-md">
+              <Logo />
+            </Link>
+            <p>Organize your academic and career outreach with care.</p>
+            <div className="flex gap-4">
+              <Link href="/login" className="hover:text-text">Sign in</Link>
+              <Link href="/signup" className="hover:text-text">Create an account</Link>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </>
   );
 }

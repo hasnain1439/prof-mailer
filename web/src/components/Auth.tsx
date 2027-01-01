@@ -25,8 +25,8 @@ export function isPublicPath(pathname: string | null | undefined): boolean {
 
 /** Only same-app relative paths are allowed as a post-login destination (never another auth page). */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  if (isPublicPath(next.split(/[?#]/)[0])) return "/";
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/dashboard";
+  if (isPublicPath(next.split(/[?#]/)[0])) return "/dashboard";
   return next;
 }
 

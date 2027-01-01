@@ -157,7 +157,7 @@ The browser only talks to the web origin: Next.js rewrites `/api/:path*` → `${
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/auth/google` | 302 to Google (scopes `openid email profile`, `state` in a short-lived httpOnly cookie). Optional `?next=/path` (relative only). |
-| GET | `/auth/google/callback` | Verifies state + id_token, upserts User by Google `sub`, creates a Session, sets `pm_session` cookie (httpOnly, SameSite=Lax, Secure in prod, 30 days), 302 to `${PUBLIC_URL}${next or "/"}`. On error, 302 `${PUBLIC_URL}/login?error=...`. |
+| GET | `/auth/google/callback` | Verifies state + id_token, upserts User by Google `sub`, creates a Session, sets `pm_session` cookie (httpOnly, SameSite=Lax, Secure in prod, 30 days), then responds with 303 to `${PUBLIC_URL}/dashboard`. On error, 303 `${PUBLIC_URL}/login?google=...`. |
 | GET | `/auth/me` | `{ user: { id, email, name, picture } }` or 401 `{ error: "Not signed in" }` |
 | POST | `/auth/logout` | 204, deletes the session and clears the cookie |
 | POST | `/auth/dev-login` | **Only when DEV_LOGIN_ENABLED=true AND NODE_ENV!=="production"** (else 404). `{ email, name? }` → creates/gets a user and signs in. For local QA without Google. |

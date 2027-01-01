@@ -14,9 +14,9 @@ import { ThemeToggle } from "./ThemeToggle";
 import { ToastProvider } from "./Toast";
 import { Button, Loading, Notice, Skeleton, initials } from "./ui";
 
-function Brand({ onNavigate }: { onNavigate?: () => void }) {
+function Brand({ onNavigate, href = "/" }: { onNavigate?: () => void; href?: string }) {
   return (
-    <Link href="/" onClick={onNavigate} className="flex items-center gap-2 rounded-md">
+    <Link href={href} onClick={onNavigate} className="flex items-center gap-2 rounded-md">
       <Logo />
     </Link>
   );
@@ -59,7 +59,7 @@ function SidebarContents({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-12 items-center px-4">
-        <Brand onNavigate={onNavigate} />
+        <Brand href="/dashboard" onNavigate={onNavigate} />
       </div>
       <div className="flex-1 overflow-y-auto px-2 py-2">
         <Suspense fallback={<NavLinks active={null} />}>
@@ -114,7 +114,7 @@ function Shell({ children }: { children: ReactNode }) {
           <button type="button" aria-label="Open navigation" className="-ml-1 rounded-md p-1.5 text-muted hover:bg-bg hover:text-text" onClick={() => setOpen(true)}>
             <IconMenu />
           </button>
-          <Brand />
+          <Brand href="/dashboard" />
           <div className="ml-auto">
             <MobileStatus />
           </div>
@@ -181,7 +181,7 @@ function AuthGate({ children }: { children: ReactNode }) {
     router.replace(`${LOGIN_PATH}?next=${encodeURIComponent(here)}`);
   }, [mustRedirect, router]);
 
-  // Login, signup, email verification and password reset render on their own, without the shell.
+  // Account flows render without the app shell.
   if (onPublic) return <>{children}</>;
 
   if (error && !user) {
@@ -217,15 +217,26 @@ function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
+function AppContent({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  if (pathname === "/") return <>{children}</>;
+
+  return (
+    <AuthProvider>
+      <Suspense fallback={<ShellSkeleton />}>
+        <AuthGate>{children}</AuthGate>
+      </Suspense>
+    </AuthProvider>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <ToastProvider>
-      <AuthProvider>
-        {/* usePathname suspends on routes with unknown dynamic params (cacheComponents). */}
-        <Suspense fallback={<ShellSkeleton />}>
-          <AuthGate>{children}</AuthGate>
-        </Suspense>
-      </AuthProvider>
+      {/* usePathname suspends on routes with unknown dynamic params (cacheComponents). */}
+      <Suspense fallback={<ShellSkeleton />}>
+        <AppContent>{children}</AppContent>
+      </Suspense>
     </ToastProvider>
   );
 }

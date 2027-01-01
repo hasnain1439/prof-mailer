@@ -74,7 +74,7 @@ export function VerifyEmailPanel() {
       setState({ kind: "done" });
       // Full reload (not router.push) so the new session cookie is picked up by AuthProvider.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.setTimeout(() => window.location.assign("/"), 1000);
+      window.setTimeout(() => window.location.assign("/dashboard"), 1000);
     } catch (err) {
       const msg = errorMessage(err);
       // An invalid/expired token can't be fixed by retyping the password.

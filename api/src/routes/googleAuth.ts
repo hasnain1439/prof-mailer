@@ -138,5 +138,5 @@ googleAuthRouter.get("/callback", async (req: Request, res: Response) => {
 
   await destroySession(req, res);
   await createSession(req, res, user.id);
-  res.redirect(303, `${env.PUBLIC_URL}/`);
+  res.redirect(303, `${env.PUBLIC_URL}/dashboard`);
 });

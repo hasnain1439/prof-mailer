@@ -18,7 +18,7 @@ export function SignupPanel() {
 
   // Already signed in: nothing to do here.
   useEffect(() => {
-    if (!loading && user) router.replace("/");
+    if (!loading && user) router.replace("/dashboard");
   }, [loading, user, router]);
 
   async function submit(e: FormEvent) {
