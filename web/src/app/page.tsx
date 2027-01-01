@@ -261,7 +261,16 @@ export default function DashboardPage() {
                 <div className={`h-full ${sentPct >= 100 ? "bg-replied-fg" : "bg-accent"}`} style={{ width: `${sentPct}%` }} />
               </div>
             </Stat>
-            <Stat label="Replied" value={data.counts.replied} />
+            <Stat label="Replied" value={data.counts.replied}>
+              <div className="mt-1 flex items-center gap-2 text-xs">
+                <Link href="/replies" className={link}>
+                  Open Replies inbox
+                </Link>
+                {(data.counts.unreadReplies ?? 0) > 0 && (
+                  <Badge tone="replied">{data.counts.unreadReplies} unread</Badge>
+                )}
+              </div>
+            </Stat>
             <Stat label="Failed" value={<span className={data.counts.failed > 0 ? "text-failed-fg" : undefined}>{data.counts.failed}</span>}>
               {data.counts.failed > 0 && (
                 <Link href="/queue" className={`mt-1 inline-block text-xs ${link}`}>
@@ -296,6 +305,36 @@ export default function DashboardPage() {
           <Skeleton className="h-64" />
           <Skeleton className="h-64" />
         </div>
+      )}
+
+      {data && data.recentReplies && data.recentReplies.length > 0 && (
+        <Card
+          title="Recent replies"
+          description="Latest replies in your Replies inbox"
+          flush
+          actions={<CardLink href="/replies">Replies inbox</CardLink>}
+        >
+          <ul className="divide-y divide-border">
+            {data.recentReplies.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-bg">
+                <div className="min-w-0 flex-1 basis-56">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Link href={`/replies?id=${encodeURIComponent(r.id)}`} className="truncate text-[13px] font-medium text-text hover:text-accent">
+                      {r.professor.name}
+                    </Link>
+                    {!r.readAt && <Badge tone="replied">Unread</Badge>}
+                    <span className="truncate text-xs text-muted">{contactOrg(r.professor)}</span>
+                  </div>
+                  <p className="truncate text-[13px] text-muted" title={r.subject}>
+                    {r.subject}
+                    {r.snippet ? ` — ${r.snippet}` : ""}
+                  </p>
+                </div>
+                <Mono className="shrink-0 !text-xs whitespace-nowrap text-muted">{formatKarachi(r.receivedAt)}</Mono>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       {data && (

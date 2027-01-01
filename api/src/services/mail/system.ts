@@ -172,20 +172,20 @@ export function sendReplyNoticeEmail(to: string, replies: ReplyNotice[]): Promis
     replies.length === 1 ? `New reply from ${who(first)}` : `${replies.length} new replies, including ${who(first)}`;
   const items = replies.slice(0, 20).map((r) => `• ${who(r)}: "${r.subject}"`);
   const more = replies.length > 20 ? [`…and ${replies.length - 20} more.`] : [];
-  const path = replies.length === 1 ? `/${first.kind === "COMPANY" ? "companies" : "professors"}/${first.contactId}` : "/sent";
+  const path = replies.length === 1 ? `/replies?contactId=${encodeURIComponent(first.contactId)}` : "/replies";
   const url = `${env.PUBLIC_URL}${path}`;
   const lines = [
     replies.length === 1 ? "You got a reply:" : `You got ${replies.length} replies:`,
     ...items,
     ...more,
-    "Read it in Gmail; follow-ups to these contacts were stopped.",
+    "Read it in your ApplyReach Replies Inbox or Gmail; follow-ups to these contacts were stopped.",
   ];
   return deliver(
     {
       to,
       subject: subject.slice(0, 200),
       text: `${lines.join("\n")}\n\n${url}\n`,
-      html: layout(lines, { url, label: replies.length === 1 ? "Open contact" : "Open sent emails" }),
+      html: layout(lines, { url, label: "Open Replies Inbox" }),
     },
     "reply notice",
   );

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useAuth } from "./Auth";
-import { IconBell, IconBuilding, IconChart, IconClock, IconGraduation, IconDashboard, IconMail, IconSend, IconSettings, IconShield, IconTemplate, IconUpload } from "./icons";
+import { useUnreadReplies } from "./RepliesBadge";
+import { IconBell, IconBuilding, IconChart, IconClock, IconGraduation, IconDashboard, IconInbox, IconMail, IconSend, IconSettings, IconShield, IconTemplate, IconUpload } from "./icons";
 
 type NavItem = { href: string; label: string; icon: ReactNode; adminOnly?: boolean };
 
@@ -23,6 +24,7 @@ const groups: { heading?: string; links: NavItem[] }[] = [
   {
     heading: "Mail",
     links: [
+      { href: "/replies", label: "Replies", icon: <IconInbox /> },
       { href: "/queue", label: "Queue", icon: <IconClock /> },
       { href: "/sent", label: "Sent", icon: <IconSend /> },
     ],
@@ -37,7 +39,17 @@ const groups: { heading?: string; links: NavItem[] }[] = [
   },
 ];
 
-export function NavLinks({ active, onNavigate, isAdmin = false }: { active: string | null; onNavigate?: () => void; isAdmin?: boolean }) {
+export function NavLinks({
+  active,
+  onNavigate,
+  isAdmin = false,
+  unreadReplies = 0,
+}: {
+  active: string | null;
+  onNavigate?: () => void;
+  isAdmin?: boolean;
+  unreadReplies?: number;
+}) {
   return (
     <nav className="space-y-4">
       {groups.map((g, gi) => (
@@ -46,6 +58,7 @@ export function NavLinks({ active, onNavigate, isAdmin = false }: { active: stri
           <ul className="space-y-px">
             {g.links.filter((l) => !l.adminOnly || isAdmin).map((l) => {
               const isActive = active !== null && (l.href === "/" ? active === "/" : active === l.href || active.startsWith(l.href + "/"));
+              const showBadge = l.href === "/replies" && unreadReplies > 0;
               return (
                 <li key={l.href}>
                   <Link
@@ -57,7 +70,12 @@ export function NavLinks({ active, onNavigate, isAdmin = false }: { active: stri
                     }`}
                   >
                     <span className={isActive ? "text-accent" : ""}>{l.icon}</span>
-                    {l.label}
+                    <span className="flex-1 truncate">{l.label}</span>
+                    {showBadge && (
+                      <span className="inline-flex min-w-5 items-center justify-center rounded-sm bg-replied-bg px-1.5 py-px font-mono text-[11px] font-medium text-replied-fg">
+                        {unreadReplies > 99 ? "99+" : unreadReplies}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );
@@ -72,5 +90,6 @@ export function NavLinks({ active, onNavigate, isAdmin = false }: { active: stri
 export function Nav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { user } = useAuth();
-  return <NavLinks active={pathname} onNavigate={onNavigate} isAdmin={!!user?.isAdmin} />;
+  const { unreadCount } = useUnreadReplies();
+  return <NavLinks active={pathname} onNavigate={onNavigate} isAdmin={!!user?.isAdmin} unreadReplies={unreadCount} />;
 }

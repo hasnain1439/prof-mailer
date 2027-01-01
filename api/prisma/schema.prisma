@@ -60,6 +60,7 @@ model User {
   cvs             UserCv[]
   files           UserFile[]
   reminders       Reminder[]
+  replies         Reply[]
 }
 
 enum AuthTokenType {
@@ -116,6 +117,7 @@ model Professor {
   updatedAt     DateTime        @updatedAt
   emails        Email[]
   reminders     Reminder[]
+  replies       Reply[]
 
   @@unique([userId, email])
   @@index([userId])
@@ -184,6 +186,7 @@ model Email {
   parentId        String?
   parent          Email?      @relation("FollowUps", fields: [parentId], references: [id], onDelete: SetNull)
   followUps       Email[]     @relation("FollowUps")
+  replies         Reply[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
@@ -296,4 +299,34 @@ model UserFile {
   createdAt  DateTime @default(now())
 
   @@index([userId])
+}
+
+// Inbound replies detected by checkReplies, shown in the dedicated Replies Inbox.
+model Reply {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professorId     String
+  professor       Professor @relation(fields: [professorId], references: [id], onDelete: Cascade)
+  emailId         String?
+  email           Email?    @relation(fields: [emailId], references: [id], onDelete: SetNull)
+  gmailThreadId   String?
+  messageIdHeader String?
+  inReplyTo       String?
+  fromEmail       String
+  fromName        String?
+  fromRaw         String
+  toEmail         String?
+  subject         String
+  snippet         String
+  bodyText        String?
+  bodyHtml        String?
+  receivedAt      DateTime
+  readAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@unique([userId, messageIdHeader])
+  @@index([userId, receivedAt])
+  @@index([userId, readAt])
+  @@index([professorId])
 }

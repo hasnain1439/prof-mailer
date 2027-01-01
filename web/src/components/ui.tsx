@@ -389,6 +389,7 @@ export function TypeChip({ followUpNo }: { followUpNo: number }) {
 }
 
 export function followUpLabel(n: number): string {
+  if (n < 0) return "Reply";
   return n === 0 ? "Initial" : `Follow-up ${n}`;
 }
 

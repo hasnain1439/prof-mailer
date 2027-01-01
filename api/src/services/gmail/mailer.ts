@@ -11,11 +11,12 @@ import { randomBytes } from "node:crypto";
 import { env } from "../../lib/env.js";
 import { HttpError } from "../../lib/http.js";
 import { htmlToText } from "../../lib/template.js";
-import { type EmailAttachment, ImapThreadReader, getAppPasswordCreds, sendViaSmtp } from "./appPassword.js";
+import { type EmailAttachment, type InboundReplyDetail, ImapThreadReader, getAppPasswordCreds, sendViaSmtp } from "./appPassword.js";
 import { appendDryRunMessage, getDryRunThread } from "./dryRunStore.js";
 import { getGmailAccount } from "./account.js";
 import type { BounceMessage } from "./bounce.js";
-import { isSingleAddress } from "./mime.js";
+import { isSingleAddress, parseFromAddress } from "./mime.js";
+import { buildSnippet, parseAddressHeader } from "./mimeParse.js";
 
 export interface SendEmailInput {
   to: string;
@@ -122,6 +123,13 @@ export interface ThreadReader {
   getThreadMessages(threadId: string): Promise<ThreadMessage[]>;
   /** Messages from this address received after `since`, in any thread (replies sent as a new email). */
   getMessagesFrom(address: string, since: Date): Promise<ThreadMessage[]>;
+  /** Full parsed content of inbound replies in a thread (or from `contactEmail` after `since`). */
+  getInboundReplies(
+    threadId: string,
+    contactEmail: string,
+    ownAddresses: ReadonlySet<string>,
+    since: Date,
+  ): Promise<InboundReplyDetail[]>;
   /** Bounce reports received after `since` (addresses that could not be delivered to). */
   getBounces(since: Date): Promise<BounceMessage[]>;
   close(): Promise<void>;
@@ -138,15 +146,59 @@ async function dryRunThreadMessages(threadId: string): Promise<ThreadMessage[]> 
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
+async function dryRunInboundReplies(
+  threadId: string,
+  _contactEmail: string,
+  ownAddresses: ReadonlySet<string>,
+  since: Date,
+): Promise<InboundReplyDetail[]> {
+  const msgs = await getDryRunThread(threadId);
+  const out: InboundReplyDetail[] = [];
+  for (const m of msgs) {
+    if (m.direction !== "inbound") continue;
+    const date = new Date(m.date);
+    if (Number.isNaN(date.getTime()) || date.getTime() <= since.getTime()) continue;
+    const parsedFrom = parseAddressHeader(m.from);
+    const fromEmail = parsedFrom.email || parseFromAddress(m.from);
+    if (!fromEmail || ownAddresses.has(fromEmail)) continue;
+    const bodyText = m.body ?? null;
+    const bodyHtml = m.html ?? null;
+    out.push({
+      fromRaw: m.from,
+      fromEmail,
+      fromName: parsedFrom.name,
+      toEmail: m.to ?? null,
+      subject: m.subject?.trim() || "(no subject)",
+      snippet: buildSnippet(bodyText, bodyHtml),
+      bodyText,
+      bodyHtml,
+      date,
+      messageIdHeader: m.messageIdHeader ?? null,
+      inReplyTo: m.inReplyTo ?? null,
+    });
+  }
+  return out.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
 /** Thread reader for one user: DRY_RUN store, or IMAP (one connection reused for the run). */
 export async function createThreadReader(userId: string): Promise<ThreadReader> {
-  if (env.DRY_RUN) return { getThreadMessages: dryRunThreadMessages, getMessagesFrom: async () => [], getBounces: async () => [], close: async () => undefined };
+  if (env.DRY_RUN) {
+    return {
+      getThreadMessages: dryRunThreadMessages,
+      getMessagesFrom: async () => [],
+      getInboundReplies: dryRunInboundReplies,
+      getBounces: async () => [],
+      close: async () => undefined,
+    };
+  }
   const creds = await getAppPasswordCreds(userId);
   if (!creds) throw new GmailNotConnectedError();
   const reader = new ImapThreadReader(creds);
   return {
     getThreadMessages: (id) => reader.getThreadMessages(id),
     getMessagesFrom: (address, since) => reader.getMessagesFrom(address, since),
+    getInboundReplies: (threadId, contactEmail, ownAddresses, since) =>
+      reader.getInboundReplies(threadId, contactEmail, ownAddresses, since),
     getBounces: (since) => reader.getBounces(since),
     close: () => reader.close(),
   };

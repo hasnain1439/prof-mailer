@@ -66,7 +66,10 @@ professorsRouter.get("/countries", async (req, res) => {
 professorsRouter.get("/:id", async (req, res) => {
   const prof = await prisma.professor.findFirst({
     where: { id: req.params.id, userId: uid(req) },
-    include: { emails: { orderBy: { scheduledAt: "asc" } } },
+    include: {
+      emails: { orderBy: { scheduledAt: "asc" } },
+      replies: { orderBy: [{ receivedAt: "asc" }, { createdAt: "asc" }] },
+    },
   });
   if (!prof) throw new HttpError(404, "Contact not found");
   res.json(prof);

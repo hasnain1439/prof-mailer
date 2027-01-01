@@ -17,7 +17,8 @@ import {
   toImapThreadId,
 } from "./appPasswordFormat.js";
 import { type BounceMessage, failedRecipients } from "./bounce.js";
-import { generateMessageId, isSingleAddress, sanitizeHeaderValue } from "./mime.js";
+import { generateMessageId, isSingleAddress, parseFromAddress, sanitizeHeaderValue } from "./mime.js";
+import { parseMimeMessage } from "./mimeParse.js";
 
 const SMTP_HOST = "smtp.gmail.com";
 const SMTP_PORT = 465;
@@ -38,6 +39,22 @@ export interface ThreadMessageLike {
   date: Date;
   messageIdHeader?: string;
 }
+
+export interface InboundReplyDetail {
+  fromRaw: string;
+  fromEmail: string;
+  fromName: string | null;
+  toEmail: string | null;
+  subject: string;
+  snippet: string;
+  bodyText: string | null;
+  bodyHtml: string | null;
+  date: Date;
+  messageIdHeader: string | null;
+  inReplyTo: string | null;
+}
+
+const SYSTEM_SENDER_RE = /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|bounces?)([+.@-]|$)/i;
 
 // ---------------------------------------------------------------------------------------------
 // error mapping (no secrets ever leave this module)
@@ -332,6 +349,25 @@ export class ImapThreadReader {
     return this.client;
   }
 
+  private async resolveThreadUids(client: ImapFlow, threadId: string): Promise<number[]> {
+    let thrid = toImapThreadId(threadId);
+    if (!thrid) {
+      const mid = messageIdFromFallbackThreadId(threadId);
+      if (!mid) throw new AppPasswordError("Unrecognised thread id format");
+      // Gmail may have indexed it since: resolve the real thread id first.
+      const own = await findByMessageId(client, mid);
+      if (own?.threadId) thrid = own.threadId;
+      else {
+        const found = await client.search(
+          { or: [{ header: { "in-reply-to": mid } }, { header: { references: mid } }] },
+          { uid: true },
+        );
+        return found || [];
+      }
+    }
+    return (await client.search({ threadId: thrid }, { uid: true })) || [];
+  }
+
   async getThreadMessages(threadId: string): Promise<ThreadMessageLike[]> {
     const client = await this.open();
     let lock: Awaited<ReturnType<ImapFlow["getMailboxLock"]>>;
@@ -341,26 +377,93 @@ export class ImapThreadReader {
       throw wrap("IMAP", err);
     }
     try {
-      let thrid = toImapThreadId(threadId);
-      let uids: number[] = [];
-      if (!thrid) {
-        const mid = messageIdFromFallbackThreadId(threadId);
-        if (!mid) throw new AppPasswordError("Unrecognised thread id format");
-        // Gmail may have indexed it since: resolve the real thread id first.
-        const own = await findByMessageId(client, mid);
-        if (own?.threadId) thrid = own.threadId;
-        else {
-          const found = await client.search(
-            { or: [{ header: { "in-reply-to": mid } }, { header: { references: mid } }] },
-            { uid: true },
-          );
-          uids = found || [];
-        }
-      }
-      if (thrid) uids = (await client.search({ threadId: thrid }, { uid: true })) || [];
+      const uids = await this.resolveThreadUids(client, threadId);
       if (uids.length === 0) return [];
       const msgs = await client.fetchAll(uids, { uid: true, envelope: true, internalDate: true }, { uid: true });
       return msgs.map(toThreadMessage).sort((a, b) => a.date.getTime() - b.date.getTime());
+    } catch (err) {
+      throw wrap("IMAP", err);
+    } finally {
+      lock.release();
+    }
+  }
+
+  /** Fetch full parsed content for inbound replies in a thread (or directly from contactEmail after `since`). */
+  async getInboundReplies(
+    threadId: string,
+    contactEmail: string,
+    ownAddresses: ReadonlySet<string>,
+    since: Date,
+  ): Promise<InboundReplyDetail[]> {
+    const client = await this.open();
+    let lock: Awaited<ReturnType<ImapFlow["getMailboxLock"]>>;
+    try {
+      lock = await client.getMailboxLock(this.allMail!, { readOnly: true });
+    } catch (err) {
+      throw wrap("IMAP", err);
+    }
+    try {
+      const threadUids = await this.resolveThreadUids(client, threadId);
+      const imapSince = new Date(since.getTime() - 24 * 60 * 60 * 1000);
+      const fromUids = (await client.search({ from: contactEmail, since: imapSince }, { uid: true })) || [];
+      const allUids = [...new Set([...threadUids, ...fromUids])];
+      if (allUids.length === 0) return [];
+
+      const metas = await client.fetchAll(allUids, { uid: true, envelope: true, internalDate: true }, { uid: true });
+      const inboundUids = metas
+        .filter((m) => {
+          const msg = toThreadMessage(m);
+          const from = parseFromAddress(msg.from);
+          return from !== "" && !ownAddresses.has(from) && !SYSTEM_SENDER_RE.test(from) && msg.date.getTime() > since.getTime();
+        })
+        .map((m) => m.uid);
+      if (inboundUids.length === 0) return [];
+
+      const full = await client.fetchAll(
+        inboundUids.slice(-25),
+        { uid: true, envelope: true, internalDate: true, source: { maxLength: 512 * 1024 } },
+        { uid: true },
+      );
+
+      const out: InboundReplyDetail[] = [];
+      for (const m of full) {
+        const meta = toThreadMessage(m);
+        if (m.source) {
+          const parsed = parseMimeMessage(m.source);
+          const fromEmail = parsed.fromEmail || parseFromAddress(meta.from);
+          if (!fromEmail || ownAddresses.has(fromEmail) || SYSTEM_SENDER_RE.test(fromEmail)) continue;
+          out.push({
+            fromRaw: parsed.fromRaw || meta.from,
+            fromEmail,
+            fromName: parsed.fromName,
+            toEmail: parsed.toEmail,
+            subject: parsed.subject,
+            snippet: parsed.snippet,
+            bodyText: parsed.bodyText,
+            bodyHtml: parsed.bodyHtml,
+            date: meta.date.getTime() > 0 ? meta.date : (parsed.date ?? new Date()),
+            messageIdHeader: parsed.messageIdHeader ?? meta.messageIdHeader ?? null,
+            inReplyTo: parsed.inReplyTo,
+          });
+        } else {
+          const fromEmail = parseFromAddress(meta.from);
+          if (!fromEmail || ownAddresses.has(fromEmail) || SYSTEM_SENDER_RE.test(fromEmail)) continue;
+          out.push({
+            fromRaw: meta.from,
+            fromEmail,
+            fromName: null,
+            toEmail: null,
+            subject: m.envelope?.subject?.trim() || "(no subject)",
+            snippet: "",
+            bodyText: null,
+            bodyHtml: null,
+            date: meta.date,
+            messageIdHeader: meta.messageIdHeader ?? null,
+            inReplyTo: m.envelope?.inReplyTo ?? null,
+          });
+        }
+      }
+      return out.sort((a, b) => a.date.getTime() - b.date.getTime());
     } catch (err) {
       throw wrap("IMAP", err);
     } finally {

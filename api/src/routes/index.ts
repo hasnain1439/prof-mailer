@@ -14,6 +14,7 @@ import { settingsRouter } from "./settings.js";
 import { cvRouter } from "./cv.js";
 import { filesRouter } from "./files.js";
 import { remindersRouter } from "./reminders.js";
+import { repliesRouter } from "./replies.js";
 import { analyticsRouter } from "./analytics.js";
 import { aiRouter } from "./ai.js";
 import { getNotice } from "../services/core/notice.js";
@@ -53,6 +54,7 @@ apiRouter.use("/settings", settingsRouter);
 apiRouter.use("/cv", cvRouter);
 apiRouter.use("/files", filesRouter);
 apiRouter.use("/reminders", remindersRouter);
+apiRouter.use("/replies", repliesRouter);
 apiRouter.use("/analytics", analyticsRouter);
 apiRouter.use("/ai", aiRouter);
 apiRouter.get("/notice", async (_req, res) => {

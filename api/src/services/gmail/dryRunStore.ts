@@ -10,6 +10,8 @@ export interface DryRunMessage {
   from: string;
   to?: string;
   subject?: string;
+  body?: string;
+  html?: string;
   date: string; // ISO
   messageIdHeader?: string;
   inReplyTo?: string | null;

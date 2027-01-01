@@ -13,6 +13,9 @@ export const devRouter = Router();
 const simulateSchema = z.object({
   emailId: z.string().min(1),
   from: z.string().min(3).max(320).optional(),
+  subject: z.string().max(300).optional(),
+  body: z.string().max(20_000).optional(),
+  html: z.string().max(50_000).optional(),
   at: z.iso.datetime({ offset: true }).optional(),
 });
 
@@ -46,9 +49,14 @@ devRouter.post("/simulate-reply", validateBody(simulateSchema), async (req, res)
   await appendDryRunMessage(threadId, {
     direction: "inbound",
     from: body.from?.trim() || `${email.professor.name} <${email.professor.email}>`,
-    subject: email.subject.toLowerCase().startsWith("re:") ? email.subject : `Re: ${email.subject}`,
+    subject: body.subject?.trim() || (email.subject.toLowerCase().startsWith("re:") ? email.subject : `Re: ${email.subject}`),
+    body:
+      body.body?.trim() ||
+      `Hi,\n\nThank you for reaching out. I reviewed your note and would be glad to discuss this further.\n\nBest regards,\n${email.professor.name}`,
+    ...(body.html ? { html: body.html } : {}),
     date: at.toISOString(),
     messageIdHeader: `<dry-reply-${randomBytes(8).toString("hex")}@prof-mailer.local>`,
+    inReplyTo: email.messageIdHeader,
   });
   res.json({ ok: true, threadId });
 });

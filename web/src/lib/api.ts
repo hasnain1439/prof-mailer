@@ -25,10 +25,14 @@ import type {
   ProfessorStatus,
   ProfessorWithEmails,
   Reminder,
+  RepliesListResponse,
+  Reply,
+  ReplyDetailResponse,
   SenderProfile,
   ReminderInput,
   SettingsInput,
   SettingsResponse,
+  SyncRepliesResult,
   Template,
   UserFile,
   TemplateInput,
@@ -289,6 +293,26 @@ export const api = {
   updateReminder: (id: string, body: Partial<ReminderInput> & { done?: boolean }) =>
     request<Reminder>(`/reminders/${encodeURIComponent(id)}`, { method: "PATCH", json: body }),
   deleteReminder: (id: string) => request<void>(`/reminders/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  // Replies Inbox
+  listReplies: (q: { unreadOnly?: boolean; kind?: ContactKind | ""; professorId?: string; q?: string; limit?: number } = {}) =>
+    request<RepliesListResponse>("/replies", {
+      query: {
+        unreadOnly: q.unreadOnly ? "true" : undefined,
+        kind: q.kind || undefined,
+        professorId: q.professorId,
+        q: q.q,
+        limit: q.limit,
+      },
+    }),
+  unreadRepliesCount: () => request<{ unreadCount: number }>("/replies/unread-count"),
+  getReply: (id: string) => request<ReplyDetailResponse>(`/replies/${encodeURIComponent(id)}`),
+  markReplyRead: (id: string, read: boolean) =>
+    request<Reply>(`/replies/${encodeURIComponent(id)}/read`, { method: "PATCH", json: { read } }),
+  markAllRepliesRead: () => request<{ updated: number }>("/replies/mark-all-read", { method: "POST" }),
+  syncReplies: () => request<SyncRepliesResult>("/replies/sync", { method: "POST" }),
+  sendInboxReply: (id: string, body: { subject?: string; body: string }) =>
+    request<{ email: EmailWithProfessor; dryRun: boolean }>(`/replies/${encodeURIComponent(id)}/reply`, { method: "POST", json: body }),
 
   // Analytics
   analytics: (kind?: ContactKind) => request<Analytics>("/analytics", { query: { kind } }),

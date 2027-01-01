@@ -5,6 +5,7 @@ import { getSettings } from "../lib/settings.js";
 import { renderTemplate } from "../lib/template.js";
 import { createThreadReader, isGmailConnected, type ThreadReader } from "../services/gmail/mailer.js";
 import { parseFromAddress } from "../services/gmail/mime.js";
+import { buildSnippet, parseAddressHeader } from "../services/gmail/mimeParse.js";
 import { sendBounceNoticeEmail, sendReplyNoticeEmail, type BounceNotice, type ReplyNotice } from "../services/mail/system.js";
 import { DAY_MS, followUpSubject, safeErrorMessage } from "./util.js";
 import type { SenderProfile } from "../lib/template.js";
@@ -13,6 +14,7 @@ import { loadSenderProfile } from "../services/core/sender.js";
 export interface CheckRepliesResult {
   threadsChecked: number;
   repliesFound: number;
+  newRepliesSaved: number;
   followUpsCreated: number;
   followUpsCancelled: number;
   bouncesFound: number;
@@ -129,7 +131,91 @@ async function pickFollowUpTemplate(userId: string, preferredIds: (string | null
   return prisma.template.findFirst({ where: { userId, isFollowUp: true }, orderBy: { name: "asc" } });
 }
 
-async function checkRepliesForUser(userId: string, now: Date, result: CheckRepliesResult): Promise<void> {
+/** Save inbound reply message(s) for a thread into the Reply table, skipping duplicates. */
+async function saveThreadReplies(
+  userId: string,
+  reader: ThreadReader,
+  threadId: string,
+  professor: { id: string; email: string; name: string },
+  head: { id: string; subject: string },
+  ownAddresses: ReadonlySet<string>,
+  firstSentAt: Date,
+  fallbackReply?: { from: string; date: Date; messageIdHeader?: string },
+): Promise<number> {
+  let details = await reader.getInboundReplies(threadId, professor.email, ownAddresses, firstSentAt).catch(() => []);
+  if (details.length === 0 && fallbackReply) {
+    const parsedFrom = parseAddressHeader(fallbackReply.from);
+    const fromEmail = parsedFrom.email || parseFromAddress(fallbackReply.from);
+    if (fromEmail) {
+      details = [
+        {
+          fromRaw: fallbackReply.from,
+          fromEmail,
+          fromName: parsedFrom.name,
+          toEmail: null,
+          subject: followUpSubject(head.subject),
+          snippet: buildSnippet(null, null),
+          bodyText: null,
+          bodyHtml: null,
+          date: fallbackReply.date,
+          messageIdHeader: fallbackReply.messageIdHeader ?? null,
+          inReplyTo: null,
+        },
+      ];
+    }
+  }
+  if (details.length === 0) return 0;
+
+  let saved = 0;
+  for (const d of details) {
+    if (d.messageIdHeader) {
+      const exists = await prisma.reply.findUnique({
+        where: { userId_messageIdHeader: { userId, messageIdHeader: d.messageIdHeader } },
+        select: { id: true },
+      });
+      if (exists) continue;
+    } else {
+      const exists = await prisma.reply.findFirst({
+        where: { userId, professorId: professor.id, fromEmail: d.fromEmail, receivedAt: d.date },
+        select: { id: true },
+      });
+      if (exists) continue;
+    }
+    try {
+      await prisma.reply.create({
+        data: {
+          userId,
+          professorId: professor.id,
+          emailId: head.id,
+          gmailThreadId: threadId,
+          messageIdHeader: d.messageIdHeader,
+          inReplyTo: d.inReplyTo,
+          fromEmail: d.fromEmail,
+          fromName: d.fromName,
+          fromRaw: d.fromRaw,
+          toEmail: d.toEmail,
+          subject: d.subject,
+          snippet: d.snippet,
+          bodyText: d.bodyText,
+          bodyHtml: d.bodyHtml,
+          receivedAt: d.date,
+        },
+      });
+      saved++;
+    } catch (err) {
+      // Concurrent insert of the same (userId, messageIdHeader): safe to skip.
+      if ((err as { code?: string }).code !== "P2002") throw err;
+    }
+  }
+  return saved;
+}
+
+async function checkRepliesForUser(
+  userId: string,
+  now: Date,
+  result: CheckRepliesResult,
+  opts: { syncExistingReplied?: boolean } = {},
+): Promise<void> {
   if (!env.DRY_RUN && !(await isGmailConnected(userId))) {
     if (!loggedNotConnected.has(userId)) {
       console.warn(`[check-replies] user ${userId}: Gmail is not connected; skipping reply checks`);
@@ -179,6 +265,17 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
   // Contacts found bounced in this run: no reply check or follow-up for them.
   let bounced: BounceNotice[] = [];
 
+  // Existing replied threads with 0 saved Reply rows (backfill) or recent replies (multi-turn sync).
+  let existingReplyCounts: Map<string, number> | null = null;
+  if (opts.syncExistingReplied && threads.size > 0) {
+    const counts = await prisma.reply.groupBy({
+      by: ["gmailThreadId"],
+      where: { userId, gmailThreadId: { not: null } },
+      _count: { _all: true },
+    });
+    existingReplyCounts = new Map(counts.filter((c) => c.gmailThreadId).map((c) => [c.gmailThreadId!, c._count._all]));
+  }
+
   try {
     if (threads.size > 0) {
       try {
@@ -192,12 +289,29 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
     const bouncedIds = new Set(bounced.map((b) => b.contactId));
 
     for (const [threadId, emails] of threads) {
-      if (emails.some((e) => e.repliedAt)) continue;
-      if (bouncedIds.has(emails[0]!.professorId)) continue;
+      const alreadyReplied = emails.some((e) => e.repliedAt);
       const head = emails[emails.length - 1]!; // latest SENT (ordered by sentAt asc)
       const root = emails.find((e) => e.followUpNo === 0) ?? emails[0]!;
       const professor = head.professor;
       const firstSentAt = emails[0]!.sentAt ?? head.sentAt ?? now;
+
+      if (alreadyReplied) {
+        if (opts.syncExistingReplied) {
+          const savedCount = existingReplyCounts?.get(threadId) ?? 0;
+          const recentReply = emails.some((e) => e.repliedAt && now.getTime() - e.repliedAt.getTime() <= 30 * DAY_MS);
+          if (savedCount === 0 || recentReply) {
+            try {
+              reader ??= await createThreadReader(userId);
+              const added = await saveThreadReplies(userId, reader, threadId, professor, head, ownAddresses, firstSentAt);
+              result.newRepliesSaved += added;
+            } catch (err) {
+              console.error(`[check-replies] user ${userId} sync thread ${threadId} failed: ${safeErrorMessage(err)}`);
+            }
+          }
+        }
+        continue;
+      }
+      if (bouncedIds.has(emails[0]!.professorId)) continue;
       try {
         result.threadsChecked++;
         reader ??= await createThreadReader(userId);
@@ -224,6 +338,16 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
             data: { status: "CANCELLED", error: "Contact already replied" },
           });
           result.followUpsCancelled += c.count;
+          result.newRepliesSaved += await saveThreadReplies(
+            userId,
+            reader,
+            threadId,
+            professor,
+            head,
+            ownAddresses,
+            firstSentAt,
+            reply,
+          );
           notices.push({
             contactId: professor.id,
             kind: professor.kind,
@@ -306,8 +430,29 @@ async function checkRepliesForUser(userId: string, now: Date, result: CheckRepli
   }
 }
 
+/** On-demand reply sync for one user (called from the Replies Inbox "Check replies" button). */
+export async function syncRepliesForUser(userId: string, now: Date = new Date()): Promise<CheckRepliesResult> {
+  const result: CheckRepliesResult = {
+    threadsChecked: 0,
+    repliesFound: 0,
+    newRepliesSaved: 0,
+    followUpsCreated: 0,
+    followUpsCancelled: 0,
+    bouncesFound: 0,
+  };
+  await checkRepliesForUser(userId, now, result, { syncExistingReplied: true });
+  return result;
+}
+
 export async function runCheckReplies(now: Date = new Date()): Promise<CheckRepliesResult> {
-  const result: CheckRepliesResult = { threadsChecked: 0, repliesFound: 0, followUpsCreated: 0, followUpsCancelled: 0, bouncesFound: 0 };
+  const result: CheckRepliesResult = {
+    threadsChecked: 0,
+    repliesFound: 0,
+    newRepliesSaved: 0,
+    followUpsCreated: 0,
+    followUpsCancelled: 0,
+    bouncesFound: 0,
+  };
   if (running) {
     console.log("[check-replies] previous run still in progress; skipping");
     return result;

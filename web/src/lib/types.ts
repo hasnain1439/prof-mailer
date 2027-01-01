@@ -87,7 +87,53 @@ export interface EmailWithProfessor extends Email {
   professor: { id: string; name: string; email: string; university: string; status: ProfessorStatus; kind?: ContactKind; role?: string | null };
 }
 
-export type ProfessorWithEmails = Professor & { emails: Email[] };
+export type ProfessorWithEmails = Professor & { emails: Email[]; replies?: Reply[] };
+
+export interface Reply {
+  id: string;
+  professorId: string;
+  emailId: string | null;
+  gmailThreadId: string | null;
+  messageIdHeader: string | null;
+  inReplyTo: string | null;
+  fromEmail: string;
+  fromName: string | null;
+  fromRaw: string;
+  toEmail: string | null;
+  subject: string;
+  snippet: string;
+  bodyText: string | null;
+  bodyHtml: string | null;
+  receivedAt: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface ReplyWithContact extends Reply {
+  professor: ContactSummary & { country?: string | null };
+  email: { id: string; subject: string; sentAt: string | null; followUpNo: number } | null;
+}
+
+export interface RepliesListResponse {
+  replies: ReplyWithContact[];
+  unreadCount: number;
+  totalCount: number;
+}
+
+export interface ReplyDetailResponse {
+  reply: ReplyWithContact;
+  threadEmails: Email[];
+  threadReplies: Reply[];
+}
+
+export interface SyncRepliesResult {
+  threadsChecked: number;
+  repliesFound: number;
+  newRepliesSaved: number;
+  followUpsCreated: number;
+  followUpsCancelled: number;
+  bouncesFound: number;
+}
 
 export interface SettingsResponse {
   followUpAfterDays: number;
@@ -187,10 +233,11 @@ export interface ImportCommitResult {
 }
 
 export interface Dashboard {
-  counts: { scheduled: number; sentToday: number; replied: number; failed: number };
+  counts: { scheduled: number; sentToday: number; replied: number; failed: number; unreadReplies?: number };
   contacts?: { professors: number; companies: number };
   upcoming: EmailWithProfessor[];
   recentSent: EmailWithProfessor[];
+  recentReplies?: ReplyWithContact[];
   dryRun: boolean;
   dailySendLimit: number;
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
-import { PROFESSOR_STATUSES, type Email, type ProfessorStatus } from "@/lib/types";
+import { PROFESSOR_STATUSES, type Email, type ProfessorStatus, type Reply } from "@/lib/types";
 import { formatKarachi } from "@/lib/time";
 import { useApi } from "@/lib/useApi";
 import { AiDraftForm } from "@/components/AiDraft";
@@ -122,7 +122,43 @@ function ReplyMarker({ name, at }: { name: string; at: string }) {
       <IconReply />
       <span className="font-medium">{name} replied</span>
       <Mono className="!text-xs">{formatKarachi(at)}</Mono>
-      <span className="text-xs">· read the reply in your Gmail inbox</span>
+      <Link href="/replies" className="ml-auto text-xs font-medium underline underline-offset-2">
+        Open Replies inbox
+      </Link>
+    </li>
+  );
+}
+
+function ReplyMessageBlock({ reply }: { reply: Reply }) {
+  return (
+    <li className="overflow-hidden rounded-md border border-border bg-surface">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-replied-bg px-3 py-2 text-replied-fg">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+          <IconReply size={13} />
+          Reply received
+        </span>
+        <span className="text-xs">
+          from <span className="font-medium">{reply.fromName ? `${reply.fromName} <${reply.fromEmail}>` : reply.fromEmail}</span>
+        </span>
+        <div className="ml-auto flex items-center gap-3 text-xs">
+          <Mono className="!text-xs">{formatKarachi(reply.receivedAt)}</Mono>
+          <Link href={`/replies?id=${encodeURIComponent(reply.id)}`} className="font-medium underline underline-offset-2">
+            Open in Replies inbox
+          </Link>
+        </div>
+      </div>
+      <div className="px-4 py-3">
+        <p className="text-sm font-semibold text-text">{reply.subject}</p>
+        <div className="mt-2">
+          {reply.bodyHtml ? (
+            <EmailBody body={reply.bodyHtml} isHtml title={`Reply: ${reply.subject}`} />
+          ) : reply.bodyText ? (
+            <EmailBody body={reply.bodyText} isHtml={false} textClassName="text-text" />
+          ) : (
+            <p className="text-xs text-muted">Reply detected. Open Replies inbox to sync full message text.</p>
+          )}
+        </div>
+      </div>
     </li>
   );
 }
@@ -285,7 +321,7 @@ export function ProfessorDetail() {
                   )}
                 </p>
               </div>
-              {prof.emails.length === 0 ? (
+              {prof.emails.length === 0 && (prof.replies?.length ?? 0) === 0 ? (
                 <div className="rounded-md border border-border bg-surface">
                   <EmptyState
                     compact
@@ -303,9 +339,20 @@ export function ProfessorDetail() {
                 </div>
               ) : (
                 <ol className="space-y-3">
-                  {prof.emails.map((e) => (
-                    <FragmentWithReply key={e.id} e={e} name={prof.name} sender={sender} onChanged={reload} />
-                  ))}
+                  {mergeTimeline(prof.emails, prof.replies ?? []).map((item) =>
+                    item.kind === "email" ? (
+                      <FragmentWithReply
+                        key={`email-${item.email.id}`}
+                        e={item.email}
+                        name={prof.name}
+                        sender={sender}
+                        hasSavedReplies={(prof.replies?.length ?? 0) > 0}
+                        onChanged={reload}
+                      />
+                    ) : (
+                      <ReplyMessageBlock key={`reply-${item.reply.id}`} reply={item.reply} />
+                    ),
+                  )}
                 </ol>
               )}
             </section>
@@ -343,11 +390,31 @@ export function ProfessorDetail() {
   );
 }
 
-function FragmentWithReply({ e, name, sender, onChanged }: { e: Email; name: string; sender: string | null; onChanged: () => void }) {
+function mergeTimeline(emails: Email[], replies: Reply[]) {
+  const items: Array<{ kind: "email"; at: number; email: Email } | { kind: "reply"; at: number; reply: Reply }> = [
+    ...emails.map((email) => ({ kind: "email" as const, at: Date.parse(email.sentAt ?? email.scheduledAt) || 0, email })),
+    ...replies.map((reply) => ({ kind: "reply" as const, at: Date.parse(reply.receivedAt) || 0, reply })),
+  ];
+  return items.sort((a, b) => a.at - b.at);
+}
+
+function FragmentWithReply({
+  e,
+  name,
+  sender,
+  hasSavedReplies,
+  onChanged,
+}: {
+  e: Email;
+  name: string;
+  sender: string | null;
+  hasSavedReplies: boolean;
+  onChanged: () => void;
+}) {
   return (
     <>
       <MessageBlock e={e} sender={sender} onChanged={onChanged} />
-      {e.repliedAt && <ReplyMarker name={name} at={e.repliedAt} />}
+      {e.repliedAt && !hasSavedReplies && <ReplyMarker name={name} at={e.repliedAt} />}
     </>
   );
 }

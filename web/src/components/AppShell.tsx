@@ -8,6 +8,7 @@ import { GmailStatusProvider, useGmailStatus } from "./GmailStatus";
 import { Logo } from "./Logo";
 import { IconLogOut, IconMenu, IconRefresh, IconX } from "./icons";
 import { Nav, NavLinks } from "./Nav";
+import { UnreadRepliesProvider } from "./RepliesBadge";
 import { SendingFrom } from "./SendingFrom";
 import { ThemeToggle } from "./ThemeToggle";
 import { ToastProvider } from "./Toast";
@@ -209,7 +210,9 @@ function AuthGate({ children }: { children: ReactNode }) {
 
   return (
     <GmailStatusProvider>
-      <Shell>{children}</Shell>
+      <UnreadRepliesProvider>
+        <Shell>{children}</Shell>
+      </UnreadRepliesProvider>
     </GmailStatusProvider>
   );
 }
