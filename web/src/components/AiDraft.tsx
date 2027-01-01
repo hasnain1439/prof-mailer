@@ -71,7 +71,15 @@ export function AiDraftForm({ contact, onScheduled, onCancel }: { contact: Profe
         attachCv: attachCv && hasCv,
         scheduledAt,
       });
-      if (saveWhyFits && draft.whyFits.trim()) await api.updateProfessor(contact.id, { whyFits: draft.whyFits });
+      if (saveWhyFits && draft.whyFits.trim()) {
+        try {
+          await api.updateProfessor(contact.id, { whyFits: draft.whyFits });
+        } catch (profileErr) {
+          toast(`Email scheduled, but could not save profile note: ${errorMessage(profileErr)}`, "info");
+          onScheduled();
+          return;
+        }
+      }
       toast("Email scheduled. It is in the Queue.");
       onScheduled();
     } catch (err) {
