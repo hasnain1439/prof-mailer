@@ -33,6 +33,7 @@ const XLSX_MIMES = new Set([
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/octet-stream",
   "application/zip",
+  "application/x-zip-compressed",
 ]);
 
 const upload = multer({
