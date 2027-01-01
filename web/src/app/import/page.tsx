@@ -127,7 +127,8 @@ function ImportInner() {
 
   const validRows = preview?.rows.filter((r) => r.errors.length === 0) ?? [];
   const warningCount = validRows.filter((r) => (r.warnings?.length ?? 0) > 0).length;
-  const chosenTemplate = (templates.data ?? []).find((t) => t.id === templateId);
+  const activeTemplateId = preview ? previewTemplateId : templateId;
+  const chosenTemplate = (templates.data ?? []).find((t) => t.id === activeTemplateId);
   const attachCv = attachCvOverride ?? chosenTemplate?.attachCv ?? false;
   const step: 1 | 2 | 3 | 4 = result ? 4 : preview ? (busy === "commit" ? 3 : 2) : 1;
 

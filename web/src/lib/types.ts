@@ -153,6 +153,8 @@ export interface ImportRowData {
   subject: string;
   body: string;
   scheduledAt: string;
+  cc?: string;
+  bcc?: string;
 }
 
 export interface ImportPreviewRow {
